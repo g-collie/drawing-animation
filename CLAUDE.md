@@ -8,16 +8,39 @@ The aim is to turn the user's hand-drawn line figure drawings into animated "cha
 
 **The end goal matters most. The current files are concept art.** `lying-around.html` was a quick prototype made in the Claude app to show the vibe: a drawing that comes alive with subtle, characterful idle motion while its lines bend smoothly instead of breaking. It does not set the format, the stack or the architecture. Choose whatever tech and structure best serves a shared multi-character scene, such as a different renderer, a build setup, or separate asset files instead of embedded data URIs. Don't preserve the single-file HTML shape for its own sake.
 
-## Current contents
+## Running
 
-- `lying-around.html`: the prototype, in one self-contained file with no dependencies. The drawing is embedded as a base64 PNG data URI on one line of about 280 KB, so don't Read the whole file. To print only the code:
-  ```
-  python3 -c "s=open('lying-around.html').read();i=s.index('data:image');print(s[:i]);print(s[s.index('\"',i+20):])"
-  ```
-  Serve the file from a local web server (for example `python3 -m http.server`) rather than opening it from disk. Opening it straight from disk didn't always work in the app's browser.
-- `getting-up.gif`: a second animation of a figure getting up, at 627×730. There is no source for it in the repo.
+No build step and no dependencies: plain ES modules served as static files. Serve the folder over HTTP (modules and image loading fail from `file://`):
 
-There is no build, lint or test setup yet.
+```
+python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+Debug URL params: `?still` shows everything at rest (a good cutout is then indistinguishable from the original drawing), and `?pins` starts with pins and cutout outlines shown. `window.scene` is exposed for poking at entities and moods from the console. There is no lint or test setup.
+
+Drawings live in `figureDrawings/` and are **gitignored** (all images are), so a fresh clone has no art. The app needs the drawing files present locally.
+
+## Architecture (`src/`)
+
+- `engine/scene.js`: `Scene` is the shared world. It owns the clock, the render loop, the camera (which fits the world rectangle into the canvas) and the debug overlay. `scene.loadDrawing(def, { x, y, scale, depth, backdrop })` brings a drawing in. Each character in the drawing is cut out into its own entity, and the rest becomes a backdrop entity unless `backdrop: false`. That option is how a character from another drawing will join an existing scene.
+- `engine/cutout.js`: splits a drawing into layers. `cutOut` clips a character along its polygon. `fillHoles` paints the same polygons with paper colour on the backdrop, eroded by 3px, so a moving character never reveals a static copy of itself. Paper colour is sampled from the drawing's corner.
+- `engine/entity.js`: `Entity` is a texture on a warp mesh with a world transform (`x`, `y`, `scale`, `depth`). Characters also have `moods` (0..1 sliders that ease toward their targets), named `clocks` whose tempo depends on mood, and an optional `think(self, scene, dt)` hook meant for reacting to other characters.
+- `engine/warp.js`: `WarpMesh` is a grid of about 12px cells. Pins pull vertices with a Gaussian falloff, and sparse weights are computed once.
+- `engine/renderer.js`: WebGL1. It draws each entity's mesh with premultiplied alpha, in depth order.
+- `engine/motion.js`: time-shaping helpers (`breath`, `sigh`, `taps`, `keyframes`, `ease`).
+- `drawings/<name>.js`: one data file per drawing. It holds `src`, backdrop pins, and `characters`, each with a `cutout` polygon, `moods`, `clocks` and `pins` (`{ name, at, radius, move(clock, mood) -> [dx, dy] }`). **All coordinates, radii and motion amplitudes are in the source drawing's pixels.** The engine converts them to working and local space. Optional fields:
+  - `resolution` works on a scaled-down copy of a large source.
+  - `ink` gives the drawing's line colour.
+  - `adapt: { paper, ink }` swaps the drawing's own paper or ink colour for the scene's. It assumes a two-colour drawing.
+- `main.js`: builds the scene. **World units are plantMum's drawing pixels (1254×1460)**, and its room is the only backdrop. Other drawings join with `backdrop: false` and a placement `{ x, y, scale, rotate, depth }`. Here `x, y` is where the drawing's top-left corner lands, and `rotate` is in degrees clockwise about that corner. Currently that's `lifeDraw05` ("Legs up"): blue line, green paper swapped for the scene's cream, turned 62° to lie along the rug just below Plant mum, in front of her.
+- `ui/panel.js`: builds one fieldset of mood sliders per character, plus scene controls (Pause, Show pins, Speed).
+
+**Adding a drawing:** create `drawings/<name>.js`. If the figure stands alone on plain paper, `tools/trace_cutout.py` traces the cutout automatically. It needs opencv-python-headless and numpy, which aren't installed system-wide, so use a venv. It also prints the paper and ink colours and can write a preview. Otherwise, trace the polygon by hand with a few px of margin, and hug tightly wherever the figure touches other objects so no piece of them moves with her. Then load it in `main.js`. Check the result with `?still` and Show pins. Pins whose falloff crosses the cutout edge make the backdrop's lines kink at the seam, so keep strong motion away from where the cutout meets other lines.
+
+## Earlier artefacts
+
+- `lying-around.html`: the original single-file prototype made in the Claude app, now superseded by `index.html`. The drawing is embedded as a base64 data URI on one line of about 280 KB, so don't Read the whole file.
+- `getting-up.gif`: a reference animation of a figure getting up. There is no source for it in the repo.
 
 ## What the prototype gets right (keep the feel)
 
@@ -26,11 +49,8 @@ There is no build, lint or test setup yet.
 - **Tuning controls.** "Boredom" scales how big the movements are, "Speed" scales time, and "Show pins" displays the control points as they move. The pin display is the main tool for placing and checking pins.
 - **Mood inputs (the user likes this idea).** Controls like "Boredom" that change a character's current mood should carry forward. Keep them simple: a few sliders or toggles per character, or for the whole scene, that change how the characters move and behave. Don't build an elaborate emotion system.
 
-## Constraints the prototype doesn't yet handle
+## Still open
 
-The prototype assumes one image that fills the whole canvas, with the mesh and pins in that image's pixel space, and motion that runs on fixed loops. The multi-character goal needs more:
-
-- Each character needs its own drawing, with its own texture, mesh, pins and behaviours in local coordinates.
-- Each character needs a transform (position, scale, depth) into the shared scene.
-- Characters need state and behaviours that can react to each other and switch over time, for example from lying around to getting up.
-- There needs to be a repeatable way to add a new drawing as a character: isolate the figure from its background, place pins, and define its motions.
+- **Behaviour states.** Motion is still a set of fixed loops shaped by mood. Switching between behaviours (lying around → getting up) and reacting to other characters through `think` aren't built yet.
+- **Large moves.** A mesh warp only bends a drawing a little. Big pose changes, like getting up, will need another approach, such as several drawings per character or swapping poses.
+- **Backdrop gaps.** If a character moves far from where it was drawn, the paper-filled hole in its original backdrop shows, because the rug lines under it were never drawn.
