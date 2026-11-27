@@ -1,0 +1,17 @@
+.DS_Store
+
+# Images and animations
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.bmp
+*.tif
+*.tiff
+*.heic
+*.psd
+*.svg
+*.mp4
+*.mov
+*.webm
