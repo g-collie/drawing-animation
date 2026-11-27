@@ -10,10 +10,10 @@ The aim is to turn the user's hand-drawn line figure drawings into animated "cha
 
 ## Running
 
-No build step and no dependencies: plain ES modules served as static files. Serve the folder over HTTP (modules and image loading fail from `file://`):
+No build step and no dependencies: plain ES modules served as static files. Serve the folder over HTTP, because modules and image loading fail from `file://`. Use `tools/serve.py`: it sends `Cache-Control: no-store`. With plain `python3 -m http.server`, browsers cache the ES modules, and edits (like placement changes in `main.js`) silently don't show up.
 
 ```
-python3 -m http.server 8000   # then open http://localhost:8000
+python3 tools/serve.py   # then open http://localhost:8000
 ```
 
 Debug URL params: `?still` shows everything at rest (a good cutout is then indistinguishable from the original drawing), and `?pins` starts with pins and cutout outlines shown. `window.scene` is exposed for poking at entities and moods from the console. There is no lint or test setup.
@@ -30,12 +30,16 @@ Drawings live in `figureDrawings/` and are **gitignored** (all images are), so a
 - `engine/motion.js`: time-shaping helpers (`breath`, `sigh`, `taps`, `keyframes`, `ease`).
 - `drawings/<name>.js`: one data file per drawing. It holds `src`, backdrop pins, and `characters`, each with a `cutout` polygon, `moods`, `clocks` and `pins` (`{ name, at, radius, move(clock, mood) -> [dx, dy] }`). **All coordinates, radii and motion amplitudes are in the source drawing's pixels.** The engine converts them to working and local space. Optional fields:
   - `resolution` works on a scaled-down copy of a large source.
-  - `ink` gives the drawing's line colour.
-  - `adapt: { paper, ink }` swaps the drawing's own paper or ink colour for the scene's. It assumes a two-colour drawing.
-- `main.js`: builds the scene. **World units are plantMum's drawing pixels (1254×1460)**, and its room is the only backdrop. Other drawings join with `backdrop: false` and a placement `{ x, y, scale, rotate, depth }`. Here `x, y` is where the drawing's top-left corner lands, and `rotate` is in degrees clockwise about that corner. Currently that's `lifeDraw05` ("Legs up"): blue line, green paper swapped for the scene's cream, turned 62° to lie along the rug just below Plant mum, in front of her.
+  - `ink` and optional `fill` give the drawing's flat colours; paper is sampled from the corner. `recolor` reads every pixel as a blend of its two nearest palette colours, so antialiasing survives.
+  - `adapt: { paper, ink }` swaps the drawing's own paper or ink colour for the scene's. Characters get the scene's paper, which keeps their bodies opaque. An adapted backdrop's paper turns **transparent** instead, so a non-primary drawing can bring its props, like composition03's scrolls, without a paper rectangle.
+- `main.js`: builds the scene. **World units are plantMum's drawing pixels (1254×1460)**, and its room is the only backdrop. Other drawings join with `backdrop: false` and a placement `{ x, y, scale, rotate, depth }`. Here `x, y` is where the drawing's top-left corner lands, and `rotate` is in degrees clockwise about that corner. The camera frames the fixed `world` rectangle set in `main.js`, so widen it when placing characters further out. It used to auto-fit every entity's bounds, but that cancelled out scale changes on screen. Current cast:
+  - Plant mum, in her room in the middle.
+  - Legs up (`lifeDraw05`), to the right. The user placed her by hand.
+  - Stretching and Thinking (`lifeDraw02`, one drawing with two characters), standing to the left. Their slate paper is swapped for cream, and their navy line is kept.
+  - Twisting and Reaching (`composition03`), at the far right. They're red-filled with black outlines, threaded through black scrolls. The scrolls are a transparent backdrop with a travelling wave that fades out near the dancers, so the scrolls don't kink where they meet the cutouts.
 - `ui/panel.js`: builds one fieldset of mood sliders per character, plus scene controls (Pause, Show pins, Speed).
 
-**Adding a drawing:** create `drawings/<name>.js`. If the figure stands alone on plain paper, `tools/trace_cutout.py` traces the cutout automatically. It needs opencv-python-headless and numpy, which aren't installed system-wide, so use a venv. It also prints the paper and ink colours and can write a preview. Otherwise, trace the polygon by hand with a few px of margin, and hug tightly wherever the figure touches other objects so no piece of them moves with her. Then load it in `main.js`. Check the result with `?still` and Show pins. Pins whose falloff crosses the cutout edge make the backdrop's lines kink at the seam, so keep strong motion away from where the cutout meets other lines.
+**Adding a drawing:** create `drawings/<name>.js`. If the figures stand alone on plain paper, `tools/trace_cutout.py` traces a cutout for each one automatically, ordered left to right. If they're filled with a colour and tangled up with other ink, use `--figure-color R,G,B` to find them by fill instead. It needs opencv-python-headless and numpy, which aren't installed system-wide, so use a venv. It also prints the paper and ink colours and can write a preview. Otherwise, trace the polygon by hand with a few px of margin, and hug tightly wherever the figure touches other objects so no piece of them moves with her. Then load it in `main.js`. Check the result with `?still` and Show pins. Pins whose falloff crosses the cutout edge make the backdrop's lines kink at the seam, so keep strong motion away from where the cutout meets other lines.
 
 ## Earlier artefacts
 

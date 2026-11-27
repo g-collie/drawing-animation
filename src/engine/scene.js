@@ -1,15 +1,15 @@
 import { Renderer } from './renderer.js';
 import { Entity } from './entity.js';
-import { loadImage, samplePaper, toCanvas, recolor, cutOut, fillHoles } from './cutout.js';
+import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHoles } from './cutout.js';
 
 // The shared space every character lives in. Owns the clock, the render loop and the
-// camera, which fits the world rectangle into the canvas.
+// camera, which fits the `world` rectangle ({ x, y, w, h } in world units) into the canvas.
 
 export class Scene {
-  constructor(canvas, overlay, { world = { w: 1254, h: 1460 }, paper = [247, 242, 221], ink = [27, 27, 27] } = {}) {
+  constructor(canvas, overlay, { world = { x: 0, y: 0, w: 1254, h: 1460 }, paper = [247, 242, 221], ink = [27, 27, 27] } = {}) {
     this.renderer = new Renderer(canvas);
     this.overlay = overlay;
-    this.world = world;
+    this.world = { x: 0, y: 0, ...world };
     this.paper = paper;
     this.ink = ink;
     this.entities = [];
@@ -39,8 +39,10 @@ export class Scene {
    * drawing about that corner, in degrees clockwise.
    *
    * Drawing options: `resolution` works on a scaled-down copy of a large source (all
-   * coordinates in the definition stay in source pixels). `adapt: { paper, ink }` swaps the
-   * drawing's own paper and/or ink colour (`def.ink`) for the scene's.
+   * coordinates in the definition stay in source pixels). `ink` and optional `fill` name the
+   * drawing's flat colours (paper is sampled). `adapt: { paper, ink }` swaps the drawing's
+   * paper and/or ink for the scene's: characters get the scene's paper, and a backdrop's
+   * paper turns transparent so it can sit over other things.
    */
   async loadDrawing(def, { x = 0, y = 0, scale = 1, rotate = 0, depth = 0, backdrop = true } = {}) {
     const img = await loadImage(def.src);
@@ -55,25 +57,30 @@ export class Scene {
     const cutouts = def.characters.map(c => c.cutout.map(sc));
     const added = [];
 
-    if (def.adapt?.paper || def.adapt?.ink) {
-      const ink = def.ink ?? [0, 0, 0];
-      recolor(sheet, { paper, ink }, {
-        paper: def.adapt.paper ? this.paper : paper,
-        ink: def.adapt.ink ? this.ink : ink,
-      });
-    }
+    // Colour map for this drawing: [from, to] per palette colour, paper first.
+    const ink = def.ink ?? [0, 0, 0];
+    const adapt = def.adapt ?? {};
+    const colours = paperTo => [
+      [paper, paperTo],
+      [ink, adapt.ink ? this.ink : ink],
+      ...(def.fill ? [[def.fill, def.fill]] : []),
+    ];
 
     if (backdrop) {
-      if (!def.adapt?.paper) this.paper = paper;
-      const source = fillHoles(sheet, cutouts, this.paper);
+      const source = fillHoles(sheet, cutouts, paper);
+      if (adapt.paper || adapt.ink) recolor(source, colours(adapt.paper ? null : paper));
+      else this.paper = paper;
       added.push(this.add(new Entity({
         id: `${def.id}:backdrop`, source, x, y, scale: k, rotation, depth,
         pins: scalePins(def.backdrop?.pins ?? [], res, p => sc(p)),
       })));
     }
 
+    const figures = adapt.paper || adapt.ink ? copyCanvas(sheet) : sheet;
+    if (figures !== sheet) recolor(figures, colours(adapt.paper ? this.paper : paper));
+
     for (const [i, c] of def.characters.entries()) {
-      const cut = cutOut(sheet, cutouts[i]);
+      const cut = cutOut(figures, cutouts[i]);
       const local = ([px, py]) => [px - cut.x, py - cut.y];
       const [ex, ey] = place(cut.x, cut.y);
       added.push(this.add(new Entity({
@@ -91,8 +98,9 @@ export class Scene {
 
   camera() {
     const { w, h } = this.renderer.resize();
-    const scale = Math.min(w / this.world.w, h / this.world.h);
-    return { scale, x: (w - this.world.w * scale) / 2, y: (h - this.world.h * scale) / 2 };
+    const { x, y, w: ww, h: wh } = this.world;
+    const scale = Math.min(w / ww, h / wh);
+    return { scale, x: (w - ww * scale) / 2 - x * scale, y: (h - wh * scale) / 2 - y * scale };
   }
 
   start() {

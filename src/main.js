@@ -2,9 +2,13 @@ import { Scene } from './engine/scene.js';
 import { buildPanel } from './ui/panel.js';
 import plantMum from './drawings/plantMum.js';
 import lifeDraw05 from './drawings/lifeDraw05.js';
+import lifeDraw02 from './drawings/lifeDraw02.js';
+import composition03 from './drawings/composition03.js';
 
 const scene = new Scene(document.getElementById('stage'), document.getElementById('overlay'), {
-  world: { w: 1254, h: 1460 },
+  // The framed area, in world units (Plant mum's drawing pixels). Her room spans 0..1254 × 0..1460;
+  // this widens it to take in the characters either side.
+  world: { x: -600, y: 0, w: 2500, h: 1460 },
 });
 buildPanel(document.getElementById('controls'), scene);
 
@@ -16,8 +20,12 @@ if (params.has('pins')) scene.showPins = true;
 try {
   // World units are Plant mum's drawing pixels; her room is the backdrop.
   await scene.loadDrawing(plantMum);
-  // Legs up joins without her own backdrop. Turned 62° so she lies along the rug's diagonal
-  // just below Plant mum, heads at the same end. Depth 0.5 puts her in front (she's nearer).
+  // The others join without their own backdrops.
+  // Stretching and Thinking stand to the left of the room, at about Legs up's scale.
+  await scene.loadDrawing(lifeDraw02, { x: -600, y: 0, scale: 0.25, depth: 0.5, backdrop: false });
+  // Twisting and Reaching dance at the far right, with their scrolls (a transparent backdrop).
+  await scene.loadDrawing(composition03, { x: 800, y: -100, scale: 0.25, depth: 0.5 });
+  // Legs up lies to the right of the room, in front of Plant mum (depth 0.5).
   await scene.loadDrawing(lifeDraw05, { x: 800, y: 470, scale: 0.27, rotate: 0, depth: 0.5, backdrop: false });
   scene.start();
 } catch (err) {
