@@ -6,6 +6,7 @@ import lifeDraw05 from './drawings/lifeDraw05.js';
 import lifeDraw02 from './drawings/lifeDraw02.js';
 import composition03 from './drawings/composition03.js';
 import composition01 from './drawings/composition01.js';
+import leopardskin from './drawings/leopardskin.js';
 
 const scene = new Scene(document.getElementById('stage'), document.getElementById('overlay'), {
   // World units are Plant mum's drawing pixels. The view always shows y 0..1460 (her room's
@@ -42,6 +43,9 @@ try {
   // standing depth to keep her behind Plant mum (natural depth 760), whose head she overlaps,
   // while staying in front of the room.
   await scene.loadDrawing(composition01, { at: [-50, 1080], depth: 0.7, backdrop: false });
+  // Leopardskin: one model, three poses (reclining, perching, kneeling), turning between them.
+  // To the right of the dancers' scrolls; scroll right to find her.
+  await scene.loadDrawing(leopardskin, { at: [2800, 1150], backdrop: false });
 
   // Further along the strip: copies placed by ground point with floor perspective, so their
   // size follows from how far back they stand (y: smaller = further back). Each copy moves

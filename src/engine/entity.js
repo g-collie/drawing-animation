@@ -6,7 +6,8 @@ import { WarpMesh } from './warp.js';
 // then: she narrows around her anchor (her feet) like a paper cutout spinning, swaps pose at
 // the middle of the turn, and widens again. If the poses share named `limbs`, each limb also
 // reaches part of the way toward where it is in the other pose as she turns, so the swap reads
-// as a movement rather than a cut.
+// as a movement rather than a cut. With `turnLead`, the limbs start moving that many seconds
+// before the turn itself, so she visibly begins to shift into the next pose and then flips.
 //
 // `transition: 'flicker'` swaps poses differently: the new pose fades in through a couple of
 // soft pulses (like a light flickering on) with a slight, stepped sideways jitter, for a
@@ -40,13 +41,14 @@ export class Entity {
    * @param {number} [o.turnTime=1.4]   seconds a turn or flicker takes
    * @param {number} [o.turnReach=0.35] how far limbs travel toward the other pose (0..1)
    * @param {number} [o.turnMax=Infinity] cap on that travel, local px
+   * @param {number} [o.turnLead=0]     seconds before a turn that the limbs start moving
    *   Limbs: pose.limbs = { name: [x, y] local px }, driven by pins with `limb: name`.
    */
   constructor(o) {
     const { poses, source, pins, outline, cutout, ...rest } = o;
     Object.assign(this, {
       name: o.id, scale: 1, rotation: 0, depth: 0, moods: {}, clocks: {}, think: null,
-      hold: () => 12, transition: 'turn', turnTime: 1.4, turnReach: 0.35, turnMax: Infinity,
+      hold: () => 12, transition: 'turn', turnTime: 1.4, turnReach: 0.35, turnMax: Infinity, turnLead: 0,
     }, rest);
 
     this.poses = (poses ?? [{ name: o.id, source, pins: pins ?? [], outline }]).map(p => {
@@ -73,6 +75,19 @@ export class Entity {
 
   /** Seconds to hold pose `i` this time. */
   holdFor(i) { return (this.poses[i].hold ?? this.hold)(this.mood); }
+
+  /** Ask for a turn: with a lead-in, cut the hold short so the limbs get to move first. */
+  requestTurn() {
+    if (this.turn || this.poses.length < 2) return;
+    if (this.turnLead > 0) this.holdLeft = Math.min(this.holdLeft, this.turnLead);
+    else this.startTurn();
+  }
+
+  /** 0..1 through the lead-in before the next turn (0 when not in one). */
+  get leadIn() {
+    if (this.turn || this.poses.length < 2 || !(this.turnLead > 0) || this.holdLeft >= this.turnLead) return 0;
+    return 1 - Math.max(0, this.holdLeft) / this.turnLead;
+  }
 
   /** Start turning to another pose (the next one by default). Ignored mid-turn. */
   startTurn(to = (this.pose + 1) % this.poses.length) {
@@ -137,8 +152,20 @@ export class Entity {
    * the incoming pose starts reaching back toward the outgoing one and settles.
    */
   reach(pose, pin) {
-    if (!this.turn) return [0, 0];
-    const from = this.poses[this.turn.from], to = this.poses[this.turn.to];
+    const LEAD_SHARE = 0.6; // how much of the reach happens in the lead-in, before the flip
+    let from, to, env;
+    if (this.turn) {
+      from = this.poses[this.turn.from];
+      to = this.poses[this.turn.to];
+      const u = this.turn.t / this.turnTime;
+      const lead = this.turnLead > 0 ? LEAD_SHARE : 0;
+      env = pose === from ? lead + (1 - lead) * smoothstep(0, 0.58, u) : 1 - smoothstep(0.42, 1, u);
+    } else if (this.leadIn > 0) {
+      from = this.poses[this.pose];
+      to = this.poses[(this.pose + 1) % this.poses.length];
+      if (pose !== from) return [0, 0];
+      env = LEAD_SHARE * smoothstep(0, 1, this.leadIn);
+    } else return [0, 0];
     const other = pose === from ? to : from;
     const there = other.limbs[pin.limb];
     if (!there) return [0, 0];
@@ -148,8 +175,6 @@ export class Entity {
     let dy = (pose.anchor[1] + (there[1] - other.anchor[1]) * k - pin.at[1]) * this.turnReach;
     const len = Math.hypot(dx, dy);
     if (len > this.turnMax) { dx *= this.turnMax / len; dy *= this.turnMax / len; }
-    const u = this.turn.t / this.turnTime;
-    const env = pose === from ? smoothstep(0, 0.58, u) : 1 - smoothstep(0.42, 1, u);
     return [dx * env, dy * env];
   }
 

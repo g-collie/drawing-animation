@@ -35,7 +35,7 @@ export function buildPanel(root, scene) {
     }
     if (e.poses.length > 1) {
       const turn = el('button', { type: 'button', textContent: e.transition === 'flicker' ? 'Flicker' : 'Turn' });
-      turn.addEventListener('click', () => e.startTurn());
+      turn.addEventListener('click', () => e.requestTurn());
       group.append(turn);
     }
     moods.append(group);
