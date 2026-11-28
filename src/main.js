@@ -1,16 +1,22 @@
 import { Scene } from './engine/scene.js';
 import { buildPanel } from './ui/panel.js';
+import { setupScrolling } from './ui/scroll.js';
 import plantMum from './drawings/plantMum.js';
 import lifeDraw05 from './drawings/lifeDraw05.js';
 import lifeDraw02 from './drawings/lifeDraw02.js';
 import composition03 from './drawings/composition03.js';
 
 const scene = new Scene(document.getElementById('stage'), document.getElementById('overlay'), {
-  // The framed area, in world units (Plant mum's drawing pixels). Her room spans 0..1254 × 0..1460;
-  // this widens it to take in the characters either side.
-  world: { x: -600, y: 0, w: 2500, h: 1460 },
+  // World units are Plant mum's drawing pixels. The view always shows y 0..1460 (her room's
+  // height) and scrolls sideways across everything placed: put drawings further right to
+  // extend the strip.
+  world: { y: 0, h: 1460 },
 });
 buildPanel(document.getElementById('controls'), scene);
+setupScrolling(document.getElementById('viewport'), scene, {
+  left: document.getElementById('hint-left'),
+  right: document.getElementById('hint-right'),
+});
 
 // ?still shows every entity at rest: a good cut-out is then indistinguishable from the drawing.
 const params = new URLSearchParams(location.search);
@@ -28,6 +34,16 @@ try {
   await scene.loadDrawing(composition03, { x: 800, y: -100, scale: 0.25, depth: 0.5 });
   // Legs up lies to the right of the room, in front of Plant mum (depth 0.5).
   await scene.loadDrawing(lifeDraw05, { x: 800, y: 470, scale: 0.27, rotate: 0, depth: 0.5, backdrop: false });
+
+  // Further along the strip: copies placed by ground point with floor perspective, so their
+  // size follows from how far back they stand (y: smaller = further back). Each copy moves
+  // independently. Scroll right to find them.
+  await scene.loadDrawing(lifeDraw02, { at: [2600, 1150], backdrop: false });   // near: larger
+  await scene.loadDrawing(lifeDraw05, { at: [3300, 1000], backdrop: false });
+  await scene.loadDrawing(composition03, { at: [4200, 850] });                  // further back
+  await scene.loadDrawing(lifeDraw02, { at: [5300, 1000], backdrop: false });   // middle line
+  await scene.loadDrawing(lifeDraw05, { at: [6000, 1100], rotate: 90, backdrop: false });
+
   scene.start();
 } catch (err) {
   document.getElementById('error').textContent = err.message;

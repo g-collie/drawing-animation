@@ -29,6 +29,8 @@ export default {
   id: 'composition03',
   src: 'figureDrawings/composition03 copy.png',
   resolution: 0.3,
+  baseScale: 0.28,       // scale at the middle line of the floor
+  anchor: [2000, 3560],  // ground point: on the floor between the two dancers
   ink: [0, 0, 0],
   fill: [57, 11, 9],
   // Green paper becomes the scene's cream inside the dancers and transparent around the

@@ -1,4 +1,5 @@
-// Controls: a group of mood sliders per character, plus scene-wide playback and debug.
+// Controls: a group of mood sliders per character (only for characters on screen), plus
+// scene-wide playback and debug.
 
 function el(tag, props = {}, children = []) {
   const e = Object.assign(document.createElement(tag), props);
@@ -25,6 +26,7 @@ function toggle(label, onToggle) {
 
 export function buildPanel(root, scene) {
   const moods = el('div', { className: 'moods' });
+  const groups = new Map();
   const addCharacter = e => {
     if (!e.isCharacter) return;
     const group = el('fieldset', {}, [el('legend', { textContent: e.name })]);
@@ -37,6 +39,7 @@ export function buildPanel(root, scene) {
       group.append(turn);
     }
     moods.append(group);
+    groups.set(e, group);
   };
   scene.characters.forEach(addCharacter);
   scene.onAdd(addCharacter);
@@ -49,4 +52,12 @@ export function buildPanel(root, scene) {
   ]);
 
   root.append(moods, playback);
+
+  // Only show sliders for characters you can see; checked a few times a second.
+  let since = 0;
+  scene.onFrame(dt => {
+    if ((since += dt) < 0.25) return;
+    since = 0;
+    for (const [e, group] of groups) group.hidden = !scene.isVisible(e, 0);
+  });
 }

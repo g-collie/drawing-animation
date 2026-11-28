@@ -23,6 +23,8 @@ export default {
   id: 'lifeDraw02',
   src: 'figureDrawings/lifeDraw02 copy.png',
   resolution: 0.35,
+  baseScale: 0.29,        // scale when standing on the middle line of the floor
+  anchor: [1040, 3600],   // ground point: between her feet in the stretching pose
   ink: [12, 36, 66],
   // Slate-blue paper becomes the scene's cream; the dark navy line stays.
   adapt: { paper: true, ink: false },

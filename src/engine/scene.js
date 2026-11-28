@@ -2,14 +2,28 @@ import { Renderer } from './renderer.js';
 import { Entity } from './entity.js';
 import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHoles } from './cutout.js';
 
-// The shared space every character lives in. Owns the clock, the render loop and the
-// camera, which fits the `world` rectangle ({ x, y, w, h } in world units) into the canvas.
+// The shared space every character lives in: a long horizontal strip, viewed like a side-
+// scrolling game. The camera always fits the strip's height (`world.y`, `world.h`) to the
+// canvas and scrolls horizontally across everything that's been added. Owns the clock, the
+// render loop and the camera. Off-screen entities keep their clocks running but skip
+// deforming and drawing.
 
 export class Scene {
-  constructor(canvas, overlay, { world = { x: 0, y: 0, w: 1254, h: 1460 }, paper = [247, 242, 221], ink = [27, 27, 27] } = {}) {
+  constructor(canvas, overlay, {
+    world = { y: 0, h: 1460 }, paper = [247, 242, 221], ink = [27, 27, 27], margin = 80,
+    perspective = { horizon: -700, middle: 1000 },
+  } = {}) {
     this.renderer = new Renderer(canvas);
     this.overlay = overlay;
-    this.world = { x: 0, y: 0, ...world };
+    this.world = { y: 0, ...world };
+    this.margin = margin;               // world units of empty floor kept at each end
+    // Floor perspective: a drawing standing at y = `middle` is drawn at its baseScale; one
+    // standing further back (smaller y) shrinks toward the horizon, nearer ones grow.
+    this.perspective = perspective;
+    this.content = { x0: Infinity, x1: -Infinity };
+    this.camX = this.camTarget = null;  // world x of the view's left edge
+    this.view = { x0: 0, x1: 0, w: 0 };
+    this.frameHooks = [];
     this.paper = paper;
     this.ink = ink;
     this.entities = [];
@@ -23,20 +37,70 @@ export class Scene {
   add(entity) {
     this.entities.push(entity);
     this.entities.sort((a, b) => a.depth - b.depth);
-    for (const pose of entity.poses) this.handles.set(pose, this.renderer.prepare(pose.source, pose.mesh));
+    entity.bounds = { x0: Infinity, x1: -Infinity };
+    for (const pose of entity.poses) {
+      this.handles.set(pose, this.renderer.prepare(pose.source, pose.mesh));
+      const { width: w, height: h } = pose.source;
+      for (const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+        const [x] = entity.toWorld(cx, cy, pose);
+        entity.bounds.x0 = Math.min(entity.bounds.x0, x);
+        entity.bounds.x1 = Math.max(entity.bounds.x1, x);
+      }
+    }
+    this.content.x0 = Math.min(this.content.x0, entity.bounds.x0);
+    this.content.x1 = Math.max(this.content.x1, entity.bounds.x1);
     this.listeners.forEach(fn => fn(entity));
     return entity;
   }
 
   onAdd(fn) { this.listeners.push(fn); }
 
+  /** Called every frame with real (unscaled, unpaused) seconds. */
+  onFrame(fn) { this.frameHooks.push(fn); }
+
+  /** Scroll the camera by `dx` world units (eased). `immediate` skips the easing, for drags. */
+  scrollBy(dx, immediate = false) {
+    if (this.camX === null) return;
+    this.camTarget = this.clampCam(this.camTarget + dx);
+    if (immediate) this.camX = this.camTarget;
+  }
+
+  clampCam(x) {
+    const lo = this.content.x0 - this.margin, hi = this.content.x1 + this.margin - this.view.w;
+    return hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, x));
+  }
+
+  /** How far the view can still scroll each way, in world units. */
+  get scrollRoom() {
+    return {
+      left: this.camX - (this.content.x0 - this.margin),
+      right: this.content.x1 + this.margin - (this.camX + this.view.w),
+    };
+  }
+
+  /** Perspective factor for something standing on the floor at world y. */
+  perspectiveScale(groundY) {
+    const { horizon, middle } = this.perspective;
+    return Math.max(0.05, (groundY - horizon) / (middle - horizon));
+  }
+
+  isVisible(e, pad = 50) {
+    return e.bounds.x1 > this.view.x0 - pad && e.bounds.x0 < this.view.x1 + pad;
+  }
+
   get characters() { return this.entities.filter(e => e.isCharacter); }
 
   /**
    * Bring a drawing into the scene. Its characters are cut out into their own entities.
    * The rest of the drawing becomes a backdrop unless `backdrop: false`.
-   * `x`, `y`, `scale` place the drawing's top-left corner in world units; `rotate` turns the
-   * drawing about that corner, in degrees clockwise.
+   *
+   * Placement, either:
+   *  - `at: [x, y]`: where the drawing's `anchor` (its ground point: feet, or a lying body's
+   *    centre) touches the floor. Scale is `def.baseScale` (or `scale`, to override) times the
+   *    floor perspective at that y, and depth defaults to y so nearer things draw on top.
+   *  - `x`, `y`, `scale`: the drawing's top-left corner and an explicit scale, no perspective.
+   * `rotate` turns the drawing about its placement point, in degrees clockwise. Loading the
+   * same drawing twice gives two independent copies.
    *
    * Drawing options: `resolution` works on a scaled-down copy of a large source (all
    * coordinates in the definition stay in source pixels). `ink` and optional `fill` name the
@@ -51,12 +115,21 @@ export class Scene {
    * names body points shared across poses, which reach toward each other during a turn
    * (`turnReach` 0..1 of the way, at most `turnMax` source px).
    */
-  async loadDrawing(def, { x = 0, y = 0, scale = 1, rotate = 0, depth = 0, backdrop = true } = {}) {
+  async loadDrawing(def, { x = 0, y = 0, scale, at, rotate = 0, depth, backdrop = true } = {}) {
     const img = await loadImage(def.src);
     const res = def.resolution ?? 1;
-    const k = scale / res; // working pixels -> world units
     const rotation = rotate * Math.PI / 180;
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    if (at) {
+      scale = (scale ?? def.baseScale ?? 1) * this.perspectiveScale(at[1]);
+      const [ax, ay] = def.anchor ?? [0, 0];
+      x = at[0] - (cos * ax - sin * ay) * scale;
+      y = at[1] - (sin * ax + cos * ay) * scale;
+      depth ??= at[1];
+    }
+    scale ??= 1;
+    depth ??= 0;
+    const k = scale / res; // working pixels -> world units
     const place = (px, py) => [x + (cos * px - sin * py) * k, y + (sin * px + cos * py) * k];
     const sheet = toCanvas(img, res);
     const paper = samplePaper(img);
@@ -119,17 +192,25 @@ export class Scene {
 
   camera() {
     const { w, h } = this.renderer.resize();
-    const { x, y, w: ww, h: wh } = this.world;
-    const scale = Math.min(w / ww, h / wh);
-    return { scale, x: (w - ww * scale) / 2 - x * scale, y: (h - wh * scale) / 2 - y * scale };
+    const scale = h / this.world.h;
+    this.view.w = w / scale;
+    if (this.camX === null) this.camX = this.camTarget = this.clampCam(-Infinity); // start at the left end
+    this.camX = this.clampCam(this.camX);
+    this.camTarget = this.clampCam(this.camTarget);
+    this.view.x0 = this.camX;
+    this.view.x1 = this.camX + this.view.w;
+    return { scale, x: -this.camX * scale, y: -this.world.y * scale };
   }
 
   start() {
     let last = performance.now();
     const frame = now => {
-      const dt = Math.min(0.1, (now - last) / 1000) * this.speed;
+      const real = Math.min(0.1, (now - last) / 1000);
+      const dt = real * this.speed;
       last = now;
-      if (!this.paused) for (const e of this.entities) e.update(dt, this);
+      this.frameHooks.forEach(fn => fn(real));
+      if (this.camX !== null) this.camX += (this.camTarget - this.camX) * (1 - Math.exp(-real * 8));
+      if (!this.paused) for (const e of this.entities) e.update(dt, this, this.isVisible(e));
       this.render();
       requestAnimationFrame(frame);
     };
@@ -140,6 +221,7 @@ export class Scene {
     const cam = this.camera();
     this.renderer.begin(this.paper, cam);
     for (const e of this.entities) {
+      if (!this.isVisible(e, 0)) continue;
       for (const { pose, alpha, squash } of e.layers()) {
         this.renderer.draw(this.handles.get(pose), pose.mesh, {
           x: e.x, y: e.y, scale: e.scale * pose.scale, rotation: e.rotation, anchor: pose.anchor, squash, alpha,
@@ -160,7 +242,7 @@ export class Scene {
     const toScreen = ([wx, wy]) => [wx * cam.scale + cam.x, wy * cam.scale + cam.y];
     const dpr = window.devicePixelRatio || 1;
 
-    for (const e of this.entities) for (const { pose, squash } of e.layers()) {
+    for (const e of this.entities.filter(en => this.isVisible(en, 0))) for (const { pose, squash } of e.layers()) {
       const screen = (x, y) => toScreen(e.toWorld(x, y, pose, squash));
       if (pose.outline) {
         ctx.beginPath();

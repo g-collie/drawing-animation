@@ -14,6 +14,8 @@ export default {
   id: 'lifeDraw05',
   src: 'figureDrawings/lifeDraw05 copy.png',
   resolution: 0.35,  // the source is large; work at about a third of its size
+  baseScale: 0.27,       // scale at the middle line of the floor
+  anchor: [1790, 2058],  // ground point: she lies flat, so the middle of her body
   ink: [108, 157, 224],
   // Swap the dark green paper for the scene's paper so she sits on the same floor as
   // everyone else; keep her own blue line. Set ink: true to redraw her in the scene's ink.

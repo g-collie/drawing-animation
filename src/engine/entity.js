@@ -48,10 +48,10 @@ export class Entity {
     this.mood = {};
     this.moodTarget = {};
     for (const [k, def] of Object.entries(this.moods)) this.mood[k] = this.moodTarget[k] = def.value;
-    this.holdLeft = this.hold(this.mood);
-
-    this.clock = { t: 0 };
-    for (const k of Object.keys(this.clocks)) this.clock[k] = 0;
+    // Clocks start at a random point so copies of the same drawing don't move in lockstep.
+    this.holdLeft = this.hold(this.mood) * (0.4 + Math.random());
+    this.clock = { t: Math.random() * 60 };
+    for (const k of Object.keys(this.clocks)) this.clock[k] = Math.random() * 60;
   }
 
   get isCharacter() { return Object.keys(this.moods).length > 0; }
@@ -65,7 +65,8 @@ export class Entity {
     this.turn = { from: this.pose, to, t: 0 };
   }
 
-  update(dt, scene) {
+  /** Advance time. Off screen (`visible` false) the clocks and turns run but nothing deforms. */
+  update(dt, scene, visible = true) {
     const k = 1 - Math.exp(-dt / MOOD_EASE_SECONDS);
     for (const key in this.mood) this.mood[key] += (this.moodTarget[key] - this.mood[key]) * k;
     if (this.think) this.think(this, scene, dt);
@@ -84,6 +85,7 @@ export class Entity {
       this.startTurn();
     }
 
+    if (!visible) return;
     for (const { pose } of this.layers()) {
       pose.offsets = pose.pins.map(p => (p.limb ? this.reach(pose, p) : p.move(this.clock, this.mood)));
       pose.mesh.deform(pose.offsets);
