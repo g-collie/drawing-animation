@@ -31,6 +31,11 @@ export function buildPanel(root, scene) {
     for (const [key, def] of Object.entries(e.moods)) {
       group.append(slider(def.label, def.value, 0, 1, 0.01, v => e.setMood(key, v)));
     }
+    if (e.poses.length > 1) {
+      const turn = el('button', { type: 'button', textContent: 'Turn' });
+      turn.addEventListener('click', () => e.startTurn());
+      group.append(turn);
+    }
     moods.append(group);
   };
   scene.characters.forEach(addCharacter);

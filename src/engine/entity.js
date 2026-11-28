@@ -1,42 +1,69 @@
 import { WarpMesh } from './warp.js';
 
-// One animated layer in the scene: a texture on a warp mesh, placed in world space.
-// A character is an entity with moods; a backdrop is an entity without.
+// One thing in the scene, placed in world space. Each entity has one or more poses, and each
+// pose is a texture on a warp mesh with its own pins. A character is an entity with moods; a
+// backdrop is an entity without. A character with several poses turns between them now and
+// then: she narrows around her anchor (her feet) like a paper cutout spinning, swaps pose at
+// the middle of the turn, and widens again. If the poses share named `limbs`, each limb also
+// reaches part of the way toward where it is in the other pose as she turns, so the swap reads
+// as a movement rather than a cut.
 
 const MOOD_EASE_SECONDS = 1.2;
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Entity {
   /**
    * @param {object} o
    * @param {string} o.id
    * @param {string} [o.name]           shown in the controls
-   * @param {HTMLCanvasElement} o.source texture
-   * @param {number} o.x, o.y, [o.scale=1], [o.rotation=0], [o.depth=0]  placement in world units
-   *   (rotation in radians, about the local origin); higher depth draws on top
-   * @param {Array}  [o.pins]           [{ name, at: [x, y] local px, radius, move(clock, mood) -> [dx, dy] }]
+   * @param {number} o.x, o.y, [o.scale=1], [o.rotation=0], [o.depth=0]  where the active pose's
+   *   anchor sits in world units (rotation in radians); higher depth draws on top
+   * @param {Array}  [o.poses]          [{ name, source, pins, outline, anchor: [x, y] local px, scale }]
+   * @param {HTMLCanvasElement} [o.source], [o.pins], [o.outline]  shorthand for a single pose
+   *   anchored at its top-left corner. Pins: { name, at: [x, y] local px, radius, move(clock, mood) -> [dx, dy] }
    * @param {object} [o.moods]          { key: { label, value } }, values 0..1
    * @param {object} [o.clocks]         { name: mood => tempo }; each clock advances at its tempo
    * @param {Function} [o.think]        (self, scene, dt) => void, for reacting to other entities
-   * @param {Array}  [o.outline]        cut-out polygon in local px, for the debug overlay
+   * @param {Function} [o.hold]         mood => seconds to hold a pose before turning (multi-pose only)
+   * @param {number} [o.turnTime=1.4]   seconds a turn takes
+   * @param {number} [o.turnReach=0.35] how far limbs travel toward the other pose (0..1)
+   * @param {number} [o.turnMax=Infinity] cap on that travel, local px
+   *   Limbs: pose.limbs = { name: [x, y] local px }, driven by pins with `limb: name`.
    */
   constructor(o) {
-    Object.assign(this, { name: o.id, scale: 1, rotation: 0, depth: 0, pins: [], moods: {}, clocks: {}, think: null, outline: null }, o);
-    this.mesh = new WarpMesh(this.source.width, this.source.height);
-    for (const p of this.pins) this.mesh.addPin(p.at[0], p.at[1], p.radius);
+    const { poses, source, pins, outline, cutout, ...rest } = o;
+    Object.assign(this, {
+      name: o.id, scale: 1, rotation: 0, depth: 0, moods: {}, clocks: {}, think: null,
+      hold: () => 12, turnTime: 1.4, turnReach: 0.35, turnMax: Infinity,
+    }, rest);
+
+    this.poses = (poses ?? [{ name: o.id, source, pins: pins ?? [], outline }]).map(p => {
+      const mesh = new WarpMesh(p.source.width, p.source.height);
+      for (const pin of p.pins) mesh.addPin(pin.at[0], pin.at[1], pin.radius);
+      return { anchor: [0, 0], scale: 1, outline: null, limbs: {}, ...p, mesh, offsets: p.pins.map(() => [0, 0]) };
+    });
+    this.pose = 0;
+    this.turn = null; // { from, to, t } while turning
 
     this.mood = {};
     this.moodTarget = {};
     for (const [k, def] of Object.entries(this.moods)) this.mood[k] = this.moodTarget[k] = def.value;
+    this.holdLeft = this.hold(this.mood);
 
     this.clock = { t: 0 };
     for (const k of Object.keys(this.clocks)) this.clock[k] = 0;
-    this.offsets = this.pins.map(() => [0, 0]);
   }
 
   get isCharacter() { return Object.keys(this.moods).length > 0; }
 
   /** Set where a mood is heading; the current value eases toward it. */
   setMood(key, value) { this.moodTarget[key] = value; }
+
+  /** Start turning to another pose (the next one by default). Ignored mid-turn. */
+  startTurn(to = (this.pose + 1) % this.poses.length) {
+    if (this.turn || this.poses.length < 2 || to === this.pose) return;
+    this.turn = { from: this.pose, to, t: 0 };
+  }
 
   update(dt, scene) {
     const k = 1 - Math.exp(-dt / MOOD_EASE_SECONDS);
@@ -46,14 +73,61 @@ export class Entity {
     this.clock.t += dt;
     for (const [name, tempo] of Object.entries(this.clocks)) this.clock[name] += dt * tempo(this.mood);
 
-    this.offsets = this.pins.map(p => p.move(this.clock, this.mood));
-    this.mesh.deform(this.offsets);
+    if (this.turn) {
+      this.turn.t += dt;
+      if (this.turn.t >= this.turnTime) {
+        this.pose = this.turn.to;
+        this.turn = null;
+        this.holdLeft = this.hold(this.mood);
+      }
+    } else if (this.poses.length > 1 && (this.holdLeft -= dt) <= 0) {
+      this.startTurn();
+    }
+
+    for (const { pose } of this.layers()) {
+      pose.offsets = pose.pins.map(p => (p.limb ? this.reach(pose, p) : p.move(this.clock, this.mood)));
+      pose.mesh.deform(pose.offsets);
+    }
   }
 
-  /** Local point -> world point. */
-  toWorld(x, y) {
+  /** What to draw this frame: one layer normally, two crossfading mid-turn. */
+  layers() {
+    if (!this.turn) return [{ pose: this.poses[this.pose], alpha: 1, squash: 1 }];
+    const u = this.turn.t / this.turnTime;
+    const squash = 0.12 + 0.88 * Math.abs(Math.cos(Math.PI * u));
+    const fade = smoothstep(0.42, 0.58, u);
+    return [
+      { pose: this.poses[this.turn.to], alpha: fade, squash },
+      { pose: this.poses[this.turn.from], alpha: 1 - fade, squash },
+    ].filter(l => l.alpha > 0.001);
+  }
+
+  /**
+   * Offset for a limb pin mid-turn: the outgoing pose reaches toward the incoming pose's limb,
+   * the incoming pose starts reaching back toward the outgoing one and settles.
+   */
+  reach(pose, pin) {
+    if (!this.turn) return [0, 0];
+    const from = this.poses[this.turn.from], to = this.poses[this.turn.to];
+    const other = pose === from ? to : from;
+    const there = other.limbs[pin.limb];
+    if (!there) return [0, 0];
+    // the other pose's limb, expressed in this pose's local px (both measured from the anchor)
+    const k = other.scale / pose.scale;
+    let dx = (pose.anchor[0] + (there[0] - other.anchor[0]) * k - pin.at[0]) * this.turnReach;
+    let dy = (pose.anchor[1] + (there[1] - other.anchor[1]) * k - pin.at[1]) * this.turnReach;
+    const len = Math.hypot(dx, dy);
+    if (len > this.turnMax) { dx *= this.turnMax / len; dy *= this.turnMax / len; }
+    const u = this.turn.t / this.turnTime;
+    const env = pose === from ? smoothstep(0, 0.58, u) : 1 - smoothstep(0.42, 1, u);
+    return [dx * env, dy * env];
+  }
+
+  /** Local point of a pose -> world point. */
+  toWorld(x, y, pose = this.poses[this.pose], squash = 1) {
     const c = Math.cos(this.rotation), s = Math.sin(this.rotation);
-    x *= this.scale; y *= this.scale;
+    x = (x - pose.anchor[0]) * squash * pose.scale * this.scale;
+    y = (y - pose.anchor[1]) * pose.scale * this.scale;
     return [this.x + c * x - s * y, this.y + s * x + c * y];
   }
 }

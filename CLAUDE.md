@@ -24,7 +24,7 @@ Drawings live in `figureDrawings/` and are **gitignored** (all images are), so a
 
 - `engine/scene.js`: `Scene` is the shared world. It owns the clock, the render loop, the camera (which fits the world rectangle into the canvas) and the debug overlay. `scene.loadDrawing(def, { x, y, scale, depth, backdrop })` brings a drawing in. Each character in the drawing is cut out into its own entity, and the rest becomes a backdrop entity unless `backdrop: false`. That option is how a character from another drawing will join an existing scene.
 - `engine/cutout.js`: splits a drawing into layers. `cutOut` clips a character along its polygon. `fillHoles` paints the same polygons with paper colour on the backdrop, eroded by 3px, so a moving character never reveals a static copy of itself. Paper colour is sampled from the drawing's corner.
-- `engine/entity.js`: `Entity` is a texture on a warp mesh with a world transform (`x`, `y`, `scale`, `depth`). Characters also have `moods` (0..1 sliders that ease toward their targets), named `clocks` whose tempo depends on mood, and an optional `think(self, scene, dt)` hook meant for reacting to other characters.
+- `engine/entity.js`: `Entity` is one or more **poses** (each a texture on a warp mesh with its own pins) with a world transform (`x`, `y`, `scale`, `rotation`, `depth`). `x, y` is where the active pose's `anchor` sits. A multi-pose character holds a pose for `hold(mood)` seconds, then turns. The turn narrows her horizontally around the anchor like a spinning paper cutout, crossfades the poses at the thinnest point, and widens again. If the character defines `limbs` (named body points in each pose), extra limb pins (shown as `name ↝` in Show pins) pull each limb part of the way toward its spot in the other pose during the turn. That's `turnReach` (0..1), capped at `turnMax` source px. The outgoing pose reaches toward the incoming one, and the incoming pose starts reaching back and settles. `layers()` says what to draw each frame. The panel adds a Turn button for her. Characters also have `moods` (0..1 sliders that ease toward their targets), named `clocks` whose tempo depends on mood, and an optional `think(self, scene, dt)` hook meant for reacting to other characters.
 - `engine/warp.js`: `WarpMesh` is a grid of about 12px cells. Pins pull vertices with a Gaussian falloff, and sparse weights are computed once.
 - `engine/renderer.js`: WebGL1. It draws each entity's mesh with premultiplied alpha, in depth order.
 - `engine/motion.js`: time-shaping helpers (`breath`, `sigh`, `taps`, `keyframes`, `ease`).
@@ -35,7 +35,7 @@ Drawings live in `figureDrawings/` and are **gitignored** (all images are), so a
 - `main.js`: builds the scene. **World units are plantMum's drawing pixels (1254×1460)**, and its room is the only backdrop. Other drawings join with `backdrop: false` and a placement `{ x, y, scale, rotate, depth }`. Here `x, y` is where the drawing's top-left corner lands, and `rotate` is in degrees clockwise about that corner. The camera frames the fixed `world` rectangle set in `main.js`, so widen it when placing characters further out. It used to auto-fit every entity's bounds, but that cancelled out scale changes on screen. Current cast:
   - Plant mum, in her room in the middle.
   - Legs up (`lifeDraw05`), to the right. The user placed her by hand.
-  - Stretching and Thinking (`lifeDraw02`, one drawing with two characters), standing to the left. Their slate paper is swapped for cream, and their navy line is kept.
+  - Stretching / Thinking (`lifeDraw02`), to the left. One model in **two poses**: she stands where the stretching pose was drawn and turns around into the thinking pose and back. Her slate paper is swapped for cream, and her navy line is kept.
   - Twisting and Reaching (`composition03`), at the far right. They're red-filled with black outlines, threaded through black scrolls. The scrolls are a transparent backdrop with a travelling wave that fades out near the dancers, so the scrolls don't kink where they meet the cutouts.
 - `ui/panel.js`: builds one fieldset of mood sliders per character, plus scene controls (Pause, Show pins, Speed).
 
@@ -55,6 +55,6 @@ Drawings live in `figureDrawings/` and are **gitignored** (all images are), so a
 
 ## Still open
 
-- **Behaviour states.** Motion is still a set of fixed loops shaped by mood. Switching between behaviours (lying around → getting up) and reacting to other characters through `think` aren't built yet.
+- **Behaviour states.** Motion is still a set of fixed loops shaped by mood. Poses can switch, but only by turning on a timer, and only between poses drawn as separate figures. Reacting to other characters through `think` isn't built yet.
 - **Large moves.** A mesh warp only bends a drawing a little. Big pose changes, like getting up, will need another approach, such as several drawings per character or swapping poses.
 - **Backdrop gaps.** If a character moves far from where it was drawn, the paper-filled hole in its original backdrop shows, because the rug lines under it were never drawn.

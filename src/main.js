@@ -21,8 +21,9 @@ try {
   // World units are Plant mum's drawing pixels; her room is the backdrop.
   await scene.loadDrawing(plantMum);
   // The others join without their own backdrops.
-  // Stretching and Thinking stand to the left of the room, at about Legs up's scale.
-  await scene.loadDrawing(lifeDraw02, { x: -600, y: 0, scale: 0.25, depth: 0.5, backdrop: false });
+  // Stretching / Thinking: one model, two poses. She stands where the stretching pose was drawn
+  // and turns around into the thinking pose now and then.
+  await scene.loadDrawing(lifeDraw02, { x: -400, y: 0, scale: 0.3, depth: 0.5, backdrop: false });
   // Twisting and Reaching dance at the far right, with their scrolls (a transparent backdrop).
   await scene.loadDrawing(composition03, { x: 800, y: -100, scale: 0.25, depth: 0.5 });
   // Legs up lies to the right of the room, in front of Plant mum (depth 0.5).

@@ -23,7 +23,7 @@ export class Scene {
   add(entity) {
     this.entities.push(entity);
     this.entities.sort((a, b) => a.depth - b.depth);
-    this.handles.set(entity, this.renderer.prepare(entity.source, entity.mesh));
+    for (const pose of entity.poses) this.handles.set(pose, this.renderer.prepare(pose.source, pose.mesh));
     this.listeners.forEach(fn => fn(entity));
     return entity;
   }
@@ -43,6 +43,13 @@ export class Scene {
    * drawing's flat colours (paper is sampled). `adapt: { paper, ink }` swaps the drawing's
    * paper and/or ink for the scene's: characters get the scene's paper, and a backdrop's
    * paper turns transparent so it can sit over other things.
+   *
+   * A character is either one pose (`cutout`, `pins`) or several (`poses: [{ name, cutout,
+   * pins, anchor, scale }]`) that she turns between. `anchor` is the point (source px, e.g.
+   * between the feet) that stays put through a turn; `scale` evens out a pose drawn smaller.
+   * She first appears where pose 0 was drawn. `limbs: [{ name, radius, at: { poseName: [x, y] } }]`
+   * names body points shared across poses, which reach toward each other during a turn
+   * (`turnReach` 0..1 of the way, at most `turnMax` source px).
    */
   async loadDrawing(def, { x = 0, y = 0, scale = 1, rotate = 0, depth = 0, backdrop = true } = {}) {
     const img = await loadImage(def.src);
@@ -54,7 +61,8 @@ export class Scene {
     const sheet = toCanvas(img, res);
     const paper = samplePaper(img);
     const sc = ([px, py]) => [px * res, py * res];
-    const cutouts = def.characters.map(c => c.cutout.map(sc));
+    const posesOf = c => c.poses ?? [{ name: c.id, cutout: c.cutout, pins: c.pins }];
+    const cutouts = def.characters.flatMap(c => posesOf(c).map(p => p.cutout.map(sc)));
     const added = [];
 
     // Colour map for this drawing: [from, to] per palette colour, paper first.
@@ -80,17 +88,30 @@ export class Scene {
     if (figures !== sheet) recolor(figures, colours(adapt.paper ? this.paper : paper));
 
     for (const [i, c] of def.characters.entries()) {
-      const cut = cutOut(figures, cutouts[i]);
-      const local = ([px, py]) => [px - cut.x, py - cut.y];
-      const [ex, ey] = place(cut.x, cut.y);
+      const poses = posesOf(c).map(p => {
+        const poly = p.cutout.map(sc);
+        const cut = cutOut(figures, poly);
+        const local = ([px, py]) => [px - cut.x, py - cut.y];
+        const anchor = p.anchor ? sc(p.anchor) : [cut.x, cut.y]; // working px
+        const limbs = (c.limbs ?? []).filter(l => l.at[p.name]);
+        return {
+          name: p.name, source: cut.canvas, anchor: local(anchor), at: anchor, scale: p.scale ?? 1,
+          pins: [
+            ...scalePins(p.pins, res, q => local(sc(q))),
+            ...limbs.map(l => ({ name: `${l.name} ↝`, limb: l.name, at: local(sc(l.at[p.name])), radius: l.radius * res })),
+          ],
+          limbs: Object.fromEntries(limbs.map(l => [l.name, local(sc(l.at[p.name]))])),
+          outline: poly.map(local),
+        };
+      });
+      const [ex, ey] = place(...poses[0].at);
       added.push(this.add(new Entity({
         ...c,
         id: `${def.id}:${c.id}`,
-        source: cut.canvas,
+        poses,
+        turnMax: (c.turnMax ?? Infinity) * res,
         x: ex, y: ey, scale: k, rotation,
         depth: depth + (c.depth ?? 1 + i),
-        pins: scalePins(c.pins, res, p => local(sc(p))),
-        outline: cutouts[i].map(local),
       })));
     }
     return added;
@@ -118,7 +139,13 @@ export class Scene {
   render() {
     const cam = this.camera();
     this.renderer.begin(this.paper, cam);
-    for (const e of this.entities) this.renderer.draw(this.handles.get(e), e.mesh, e.x, e.y, e.scale, e.rotation);
+    for (const e of this.entities) {
+      for (const { pose, alpha, squash } of e.layers()) {
+        this.renderer.draw(this.handles.get(pose), pose.mesh, {
+          x: e.x, y: e.y, scale: e.scale * pose.scale, rotation: e.rotation, anchor: pose.anchor, squash, alpha,
+        });
+      }
+    }
     this.drawOverlay(cam);
   }
 
@@ -130,13 +157,14 @@ export class Scene {
     }
     ctx.clearRect(0, 0, o.width, o.height);
     if (!this.showPins) return;
-    const screen = (e, x, y) => { const [wx, wy] = e.toWorld(x, y); return [wx * cam.scale + cam.x, wy * cam.scale + cam.y]; };
+    const toScreen = ([wx, wy]) => [wx * cam.scale + cam.x, wy * cam.scale + cam.y];
     const dpr = window.devicePixelRatio || 1;
 
-    for (const e of this.entities) {
-      if (e.outline) {
+    for (const e of this.entities) for (const { pose, squash } of e.layers()) {
+      const screen = (x, y) => toScreen(e.toWorld(x, y, pose, squash));
+      if (pose.outline) {
         ctx.beginPath();
-        e.outline.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](...screen(e, x, y)));
+        pose.outline.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](...screen(x, y)));
         ctx.closePath();
         ctx.setLineDash([4 * dpr, 4 * dpr]);
         ctx.strokeStyle = 'rgba(40, 110, 220, 0.7)';
@@ -144,11 +172,11 @@ export class Scene {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      e.pins.forEach((p, i) => {
-        const [dx, dy] = e.offsets[i];
-        const [sx, sy] = screen(e, p.at[0] + dx, p.at[1] + dy);
+      pose.pins.forEach((p, i) => {
+        const [dx, dy] = pose.offsets[i];
+        const [sx, sy] = screen(p.at[0] + dx, p.at[1] + dy);
         ctx.beginPath();
-        ctx.arc(sx, sy, p.radius * e.scale * cam.scale, 0, Math.PI * 2);
+        ctx.arc(sx, sy, p.radius * e.scale * pose.scale * cam.scale, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(235, 100, 50, 0.35)';
         ctx.stroke();
         ctx.fillStyle = 'rgb(235, 100, 50)';

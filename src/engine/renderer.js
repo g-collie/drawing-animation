@@ -4,12 +4,13 @@
 const VS = `
 attribute vec2 p; attribute vec2 uv;
 uniform vec4 xf;   // entity x, y, scale, rotation (world units, radians)
+uniform vec3 pose; // pose anchor x, y (local px), horizontal squash about the anchor
 uniform vec3 cam;  // camera scale, offset x, offset y (canvas pixels)
 uniform vec2 res;
 varying vec2 v;
 void main() {
   float c = cos(xf.w), n = sin(xf.w);
-  vec2 q = p * xf.z;
+  vec2 q = (p - pose.xy) * vec2(pose.z, 1.0) * xf.z;
   vec2 s = (xf.xy + vec2(c * q.x - n * q.y, n * q.x + c * q.y)) * cam.x + cam.yz;
   v = uv;
   gl_Position = vec4(s.x / res.x * 2.0 - 1.0, 1.0 - s.y / res.y * 2.0, 0.0, 1.0);
@@ -17,8 +18,8 @@ void main() {
 
 const FS = `
 precision mediump float;
-varying vec2 v; uniform sampler2D tex;
-void main() { gl_FragColor = texture2D(tex, v); }`;
+varying vec2 v; uniform sampler2D tex; uniform float alpha;
+void main() { gl_FragColor = texture2D(tex, v) * alpha; }`;
 
 export class Renderer {
   constructor(canvas) {
@@ -42,6 +43,8 @@ export class Renderer {
     this.aP = gl.getAttribLocation(prog, 'p');
     this.aUV = gl.getAttribLocation(prog, 'uv');
     this.uXf = gl.getUniformLocation(prog, 'xf');
+    this.uPose = gl.getUniformLocation(prog, 'pose');
+    this.uAlpha = gl.getUniformLocation(prog, 'alpha');
     this.uCam = gl.getUniformLocation(prog, 'cam');
     this.uRes = gl.getUniformLocation(prog, 'res');
     gl.enableVertexAttribArray(this.aP);
@@ -92,9 +95,12 @@ export class Renderer {
     gl.uniform2f(this.uRes, this.canvas.width, this.canvas.height);
   }
 
-  draw(handle, mesh, x, y, scale, rotation = 0) {
+  /** `t`: { x, y, scale, rotation, anchor: [x, y] local px, squash, alpha }. */
+  draw(handle, mesh, t) {
     const gl = this.gl;
-    gl.uniform4f(this.uXf, x, y, scale, rotation);
+    gl.uniform4f(this.uXf, t.x, t.y, t.scale, t.rotation);
+    gl.uniform3f(this.uPose, t.anchor[0], t.anchor[1], t.squash);
+    gl.uniform1f(this.uAlpha, t.alpha);
     gl.bindTexture(gl.TEXTURE_2D, handle.tex);
     gl.bindBuffer(gl.ARRAY_BUFFER, handle.pos);
     gl.bufferData(gl.ARRAY_BUFFER, mesh.pos, gl.DYNAMIC_DRAW);
