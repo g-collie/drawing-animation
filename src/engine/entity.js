@@ -26,7 +26,8 @@ export class Entity {
   /**
    * @param {object} o
    * @param {string} o.id
-   * @param {string} [o.name]           shown in the controls
+   * @param {string} [o.name]           her human name, at the top of her hover card
+   * @param {string} [o.title]          a short description (the drawing's working title)
    * @param {number} o.x, o.y, [o.scale=1], [o.rotation=0], [o.depth=0]  where the active pose's
    *   anchor sits in world units (rotation in radians); higher depth draws on top
    * @param {Array}  [o.poses]          [{ name, source, pins, outline, anchor: [x, y] local px, scale }]
@@ -176,6 +177,28 @@ export class Entity {
     const len = Math.hypot(dx, dy);
     if (len > this.turnMax) { dx *= this.turnMax / len; dy *= this.turnMax / len; }
     return [dx * env, dy * env];
+  }
+
+  /** World point -> local point of a pose (inverse of toWorld). */
+  toLocal(wx, wy, pose = this.poses[this.pose], squash = 1) {
+    const c = Math.cos(-this.rotation), s = Math.sin(-this.rotation);
+    const dx = wx - this.x, dy = wy - this.y;
+    const rx = c * dx - s * dy, ry = s * dx + c * dy;
+    return [pose.anchor[0] + rx / (squash * pose.scale * this.scale), pose.anchor[1] + ry / (pose.scale * this.scale)];
+  }
+
+  /** Is a world point inside the character's current outline (ignoring the warp)? */
+  contains(wx, wy) {
+    return this.layers().some(({ pose, squash, alpha }) => {
+      if (!pose.outline || alpha < 0.5) return false;
+      const [x, y] = this.toLocal(wx, wy, pose, squash);
+      let inside = false;
+      for (let i = 0, j = pose.outline.length - 1; i < pose.outline.length; j = i++) {
+        const [xi, yi] = pose.outline[i], [xj, yj] = pose.outline[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    });
   }
 
   /** Local point of a pose -> world point. */

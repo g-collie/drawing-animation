@@ -23,7 +23,8 @@ export default {
 
   characters: [{
     id: 'legsUp',
-    name: 'Legs up',
+    name: 'Juno',
+    title: 'Legs up',
 
     // Traced automatically: ink dilated to close gaps, flood-filled from the border,
     // then eroded back to about 14px of margin.

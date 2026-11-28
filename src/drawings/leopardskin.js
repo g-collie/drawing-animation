@@ -15,16 +15,21 @@ export default {
   id: 'leopardskin',
   src: 'figureDrawings/leaopardskin copy.png',
   resolution: 0.3,
-  baseScale: 0.37,             // scale on the middle line of the floor
+  // Standard size: 0.41 where she stands in the vertical middle of the frame (hips at y ~730).
+  // baseScale is defined on the floor's middle line (y 1000), so it's a little larger than that.
+  baseScale: 0.464,
   anchor: [1848, 2442],       // ground point: under her hips in the reclining pose
   ink: [56, 64, 88],
-  fill: [168, 192, 216],       // the blue halftone (its pink dots are paper, so they become cream)
-  // Pink paper becomes the scene's cream; the blue and navy stay.
+  fill: [168, 192, 216],       // the blue halftone; its pink dots are the paper showing through
+  // Pink paper around her becomes the scene's cream; the blue and navy stay, and so does the pink
+  // inside her body (paperInside: 'keep' below).
   adapt: { paper: true, ink: false },
 
   characters: [{
     id: 'model',
-    name: 'Leopardskin',
+    name: 'Delphine',
+    title: 'Leopardskin',
+    paperInside: 'keep', // her body keeps its pink halftone; only the paper around her turns cream
     moods: {
       boredom: { label: 'Boredom', value: 0.5 },
       restless: { label: 'Restlessness', value: 0.5 },

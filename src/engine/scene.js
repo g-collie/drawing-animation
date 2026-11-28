@@ -1,6 +1,6 @@
 import { Renderer } from './renderer.js';
 import { Entity } from './entity.js';
-import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHoles, bounds } from './cutout.js';
+import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHoles, bounds, keepEnclosedPaper } from './cutout.js';
 
 // The shared space every character lives in: a long horizontal strip, viewed like a side-
 // scrolling game. The camera always fits the strip's height (`world.y`, `world.h`) to the
@@ -84,6 +84,18 @@ export class Scene {
     return Math.max(0.05, (groundY - horizon) / (middle - horizon));
   }
 
+  /** The nearest character under a point given in CSS px relative to the canvas, or null. */
+  characterAt(cssX, cssY) {
+    if (!this.cam) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const wx = (cssX * dpr - this.cam.x) / this.cam.scale, wy = (cssY * dpr - this.cam.y) / this.cam.scale;
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const e = this.entities[i];
+      if (e.isCharacter && this.isVisible(e, 0) && e.contains(wx, wy)) return e;
+    }
+    return null;
+  }
+
   isVisible(e, pad = 50) {
     return e.bounds.x1 > this.view.x0 - pad && e.bounds.x0 < this.view.x1 + pad;
   }
@@ -122,20 +134,27 @@ export class Scene {
    * names body points shared across poses, which reach toward each other during a turn
    * (`turnReach` 0..1 of the way, at most `turnMax` source px). A pose can have its own `hold`
    * (mood => seconds), and `paper: 'clear'` makes its paper transparent instead of the scene's
-   * (for a pose that isn't a solid body, like a burst of script).
+   * (for a pose that isn't a solid body, like a burst of script). A character with
+   * `paperInside: 'keep'` keeps the drawing's own paper colour wherever it's enclosed by her
+   * lines (e.g. paper-coloured halftone tones in her body); only the paper around her, and in
+   * the gaps between her limbs, changes.
    */
   async loadDrawing(def, { x = 0, y = 0, scale, at, rotate = 0, depth, backdrop = true } = {}) {
     const img = await loadImage(def.src);
     const res = def.resolution ?? 1;
     const rotation = rotate * Math.PI / 180;
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    const placement = { at, base: scale ?? def.baseScale ?? 1, perspective: 1, rotate, manualDepth: depth };
     if (at) {
-      scale = (scale ?? def.baseScale ?? 1) * this.perspectiveScale(at[1]);
+      placement.perspective = this.perspectiveScale(at[1]);
+      scale = placement.base * placement.perspective;
       const [ax, ay] = def.anchor ?? [0, 0];
       x = at[0] - (cos * ax - sin * ay) * scale;
       y = at[1] - (sin * ax + cos * ay) * scale;
     }
     scale ??= 1;
+    placement.scale = scale;
+    if (!at) { placement.x = x; placement.y = y; placement.base = scale; }
     const k = scale / res; // working pixels -> world units
     const place = (px, py) => [x + (cos * px - sin * py) * k, y + (sin * px + cos * py) * k];
     const sheet = toCanvas(img, res);
@@ -169,6 +188,11 @@ export class Scene {
       const poses = posesOf(c).map(p => {
         const poly = p.cutout.map(sc);
         const cut = cutOut(p.paper === 'clear' ? clearSheet() : figures, poly);
+        if (c.paperInside === 'keep' && p.paper !== 'clear' && figures !== sheet) {
+          keepEnclosedPaper(cut.canvas, cutOut(sheet, poly).canvas, paper, {
+            gap: Math.max(1, Math.round(10 * res)), reach: Math.max(2, Math.round(40 * res)), ink, fills,
+          });
+        }
         const local = ([px, py]) => [px - cut.x, py - cut.y];
         const anchor = p.anchor ? sc(p.anchor) : [cut.x, cut.y]; // working px
         const limbs = (c.limbs ?? []).filter(l => l.at[p.name]);
@@ -185,7 +209,7 @@ export class Scene {
       const [ex, ey] = place(...poses[0].at);
       const ground = c.anchor ?? posesOf(c)[0].anchor ?? (def.characters.length === 1 ? def.anchor : null);
       const b = bounds(posesOf(c)[0].cutout.map(sc), 0);
-      const [, groundY] = ground ? place(...sc(ground)) : place(b.x + b.w / 2, b.y + b.h);
+      const [groundX, groundY] = ground ? place(...sc(ground)) : place(b.x + b.w / 2, b.y + b.h);
       const d = depth !== undefined ? depth + i * 0.01 : groundY;
       charDepths.push(d);
       added.push(this.add(new Entity({
@@ -195,7 +219,8 @@ export class Scene {
         turnMax: (c.turnMax ?? Infinity) * res,
         x: ex, y: ey, scale: k, rotation,
         depth: d,
-        ground: [ex, groundY],
+        ground: [groundX, groundY],
+        placement,
       })));
     }
 
@@ -243,7 +268,7 @@ export class Scene {
   }
 
   render() {
-    const cam = this.camera();
+    const cam = this.cam = this.camera();
     this.renderer.begin(this.paper, cam);
     for (const e of this.entities) {
       if (!this.isVisible(e, 0)) continue;

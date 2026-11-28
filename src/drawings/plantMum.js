@@ -28,7 +28,8 @@ export default {
 
   characters: [{
     id: 'mum',
-    name: 'Plant mum',
+    name: 'Iris',
+    title: 'Plant mum',
     anchor: [660, 760], // ground point for draw order: she lies on the rug, so her middle
 
     // Traced around her body with a few px of margin. Hugs the shoulder, hand and thigh

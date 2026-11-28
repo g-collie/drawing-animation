@@ -1,6 +1,7 @@
 import { Scene } from './engine/scene.js';
 import { buildPanel } from './ui/panel.js';
 import { setupScrolling } from './ui/scroll.js';
+import { setupPopups } from './ui/popup.js';
 import plantMum from './drawings/plantMum.js';
 import lifeDraw05 from './drawings/lifeDraw05.js';
 import lifeDraw02 from './drawings/lifeDraw02.js';
@@ -15,6 +16,7 @@ const scene = new Scene(document.getElementById('stage'), document.getElementByI
   world: { y: 0, h: 1460 },
 });
 buildPanel(document.getElementById('controls'), scene);
+setupPopups(document.getElementById('viewport'), scene);
 setupScrolling(document.getElementById('viewport'), scene, {
   left: document.getElementById('hint-left'),
   right: document.getElementById('hint-right'),
@@ -43,9 +45,11 @@ try {
   // standing depth to keep her behind Plant mum (natural depth 760), whose head she overlaps,
   // while staying in front of the room.
   await scene.loadDrawing(composition01, { at: [-50, 1080], depth: 0.7, backdrop: false });
-  // Leopardskin: one model, three poses (reclining, perching, kneeling), turning between them.
-  // To the right of the dancers' scrolls; scroll right to find her.
-  await scene.loadDrawing(leopardskin, { at: [2800, 1150], backdrop: false });
+  // Leopardskin (Delphine): one model, three poses (reclining, perching, kneeling), turning
+  // between them. To the right of the dancers' scrolls; scroll right to find her. Placed so all
+  // three poses sit vertically centred in the frame (y 303..1157, hips at y ~733), where her
+  // standard size (baseScale in her drawing file) comes out at 0.41.
+  await scene.loadDrawing(leopardskin, { at: [2400, 1050], backdrop: false });
 
   // Further along the strip: copies placed by ground point with floor perspective, so their
   // size follows from how far back they stand (y: smaller = further back). Each copy moves

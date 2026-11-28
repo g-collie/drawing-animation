@@ -23,7 +23,8 @@ export default {
 
   characters: [{
     id: 'stepping',
-    name: 'Stepping',
+    name: 'Rosa',
+    title: 'Stepping',
     moods: {
       boredom: { label: 'Boredom', value: 0.5 },
       restless: { label: 'Restlessness', value: 0.5 },

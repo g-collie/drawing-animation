@@ -44,7 +44,8 @@ export default {
   characters: [
     {
       id: 'twisting',
-      name: 'Twisting',
+      name: 'Vera',
+      title: 'Twisting',
       // Traced by fill colour (tools/trace_cutout.py --figure-color 57,11,9).
       cutout: [
       [1077, 773], [1008, 790], [958, 839], [937, 876], [920, 962], [939, 1038], [989, 1085], [971, 1158],
@@ -88,7 +89,8 @@ export default {
     },
     {
       id: 'reaching',
-      name: 'Reaching',
+      name: 'Nadia',
+      title: 'Reaching',
       cutout: [
       [3026, 532], [2951, 586], [2915, 594], [2720, 774], [2654, 798], [2634, 833], [2588, 872], [2551, 787],
       [2523, 759], [2482, 745], [2421, 746], [2364, 768], [2269, 851], [2214, 881], [2192, 927], [2205, 969],

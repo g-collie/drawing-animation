@@ -31,7 +31,8 @@ export default {
 
   characters: [{
     id: 'model',
-    name: 'Stretching / Thinking',
+    name: 'Clara',
+    title: 'Stretching / Thinking',
     moods: MOODS(),
     clocks: CLOCKS,
     // the more restless she is, the sooner she turns around
