@@ -34,7 +34,7 @@ export function buildPanel(root, scene) {
       group.append(slider(def.label, def.value, 0, 1, 0.01, v => e.setMood(key, v)));
     }
     if (e.poses.length > 1) {
-      const turn = el('button', { type: 'button', textContent: 'Turn' });
+      const turn = el('button', { type: 'button', textContent: e.transition === 'flicker' ? 'Flicker' : 'Turn' });
       turn.addEventListener('click', () => e.startTurn());
       group.append(turn);
     }

@@ -120,7 +120,9 @@ export class Scene {
    * between the feet) that stays put through a turn; `scale` evens out a pose drawn smaller.
    * She first appears where pose 0 was drawn. `limbs: [{ name, radius, at: { poseName: [x, y] } }]`
    * names body points shared across poses, which reach toward each other during a turn
-   * (`turnReach` 0..1 of the way, at most `turnMax` source px).
+   * (`turnReach` 0..1 of the way, at most `turnMax` source px). A pose can have its own `hold`
+   * (mood => seconds), and `paper: 'clear'` makes its paper transparent instead of the scene's
+   * (for a pose that isn't a solid body, like a burst of script).
    */
   async loadDrawing(def, { x = 0, y = 0, scale, at, rotate = 0, depth, backdrop = true } = {}) {
     const img = await loadImage(def.src);
@@ -156,16 +158,22 @@ export class Scene {
     const figures = adapt.paper || adapt.ink ? copyCanvas(sheet) : sheet;
     if (figures !== sheet) recolor(figures, colours(adapt.paper ? this.paper : paper));
 
+    let clear = null; // the sheet with paper made transparent, made on first use
+    const clearSheet = () => {
+      if (!clear) { clear = copyCanvas(sheet); recolor(clear, colours(null)); }
+      return clear;
+    };
+
     const charDepths = [];
     for (const [i, c] of def.characters.entries()) {
       const poses = posesOf(c).map(p => {
         const poly = p.cutout.map(sc);
-        const cut = cutOut(figures, poly);
+        const cut = cutOut(p.paper === 'clear' ? clearSheet() : figures, poly);
         const local = ([px, py]) => [px - cut.x, py - cut.y];
         const anchor = p.anchor ? sc(p.anchor) : [cut.x, cut.y]; // working px
         const limbs = (c.limbs ?? []).filter(l => l.at[p.name]);
         return {
-          name: p.name, source: cut.canvas, anchor: local(anchor), at: anchor, scale: p.scale ?? 1,
+          name: p.name, source: cut.canvas, anchor: local(anchor), at: anchor, scale: p.scale ?? 1, hold: p.hold,
           pins: [
             ...scalePins(p.pins, res, q => local(sc(q))),
             ...limbs.map(l => ({ name: `${l.name} ↝`, limb: l.name, at: local(sc(l.at[p.name])), radius: l.radius * res })),
@@ -239,9 +247,9 @@ export class Scene {
     this.renderer.begin(this.paper, cam);
     for (const e of this.entities) {
       if (!this.isVisible(e, 0)) continue;
-      for (const { pose, alpha, squash } of e.layers()) {
+      for (const { pose, alpha, squash, dx = 0 } of e.layers()) {
         this.renderer.draw(this.handles.get(pose), pose.mesh, {
-          x: e.x, y: e.y, scale: e.scale * pose.scale, rotation: e.rotation, anchor: pose.anchor, squash, alpha,
+          x: e.x + dx, y: e.y, scale: e.scale * pose.scale, rotation: e.rotation, anchor: pose.anchor, squash, alpha,
         });
       }
     }

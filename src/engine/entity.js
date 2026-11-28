@@ -7,6 +7,16 @@ import { WarpMesh } from './warp.js';
 // the middle of the turn, and widens again. If the poses share named `limbs`, each limb also
 // reaches part of the way toward where it is in the other pose as she turns, so the swap reads
 // as a movement rather than a cut.
+//
+// `transition: 'flicker'` swaps poses differently: the new pose fades in through a couple of
+// soft pulses (like a light flickering on) with a slight, stepped sideways jitter, for a
+// character that blinks into another state.
+// Each pose can have its own `hold`, so one state can be long and another only a flash.
+const FLICKER = [ // [u, opacity of the incoming pose]; the outgoing pose gets the rest
+  [0, 0], [0.18, 0.6], [0.32, 0.25], [0.52, 0.85], [0.68, 0.55], [1, 1],
+];
+const JITTER = 5;      // world units, at most
+const JITTER_STEPS = 14; // jitter changes this many times per second, not every frame
 
 const MOOD_EASE_SECONDS = 1.2;
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -24,8 +34,10 @@ export class Entity {
    * @param {object} [o.moods]          { key: { label, value } }, values 0..1
    * @param {object} [o.clocks]         { name: mood => tempo }; each clock advances at its tempo
    * @param {Function} [o.think]        (self, scene, dt) => void, for reacting to other entities
-   * @param {Function} [o.hold]         mood => seconds to hold a pose before turning (multi-pose only)
-   * @param {number} [o.turnTime=1.4]   seconds a turn takes
+   * @param {Function} [o.hold]         mood => seconds to hold a pose before turning (multi-pose
+   *   only); a pose's own `hold` takes precedence. Called afresh each time, so it can be random.
+   * @param {string} [o.transition='turn']  'turn' (paper-cutout spin) or 'flicker' (soft glitch)
+   * @param {number} [o.turnTime=1.4]   seconds a turn or flicker takes
    * @param {number} [o.turnReach=0.35] how far limbs travel toward the other pose (0..1)
    * @param {number} [o.turnMax=Infinity] cap on that travel, local px
    *   Limbs: pose.limbs = { name: [x, y] local px }, driven by pins with `limb: name`.
@@ -34,7 +46,7 @@ export class Entity {
     const { poses, source, pins, outline, cutout, ...rest } = o;
     Object.assign(this, {
       name: o.id, scale: 1, rotation: 0, depth: 0, moods: {}, clocks: {}, think: null,
-      hold: () => 12, turnTime: 1.4, turnReach: 0.35, turnMax: Infinity,
+      hold: () => 12, transition: 'turn', turnTime: 1.4, turnReach: 0.35, turnMax: Infinity,
     }, rest);
 
     this.poses = (poses ?? [{ name: o.id, source, pins: pins ?? [], outline }]).map(p => {
@@ -49,7 +61,7 @@ export class Entity {
     this.moodTarget = {};
     for (const [k, def] of Object.entries(this.moods)) this.mood[k] = this.moodTarget[k] = def.value;
     // Clocks start at a random point so copies of the same drawing don't move in lockstep.
-    this.holdLeft = this.hold(this.mood) * (0.4 + Math.random());
+    this.holdLeft = this.holdFor(0) * (0.4 + Math.random());
     this.clock = { t: Math.random() * 60 };
     for (const k of Object.keys(this.clocks)) this.clock[k] = Math.random() * 60;
   }
@@ -58,6 +70,9 @@ export class Entity {
 
   /** Set where a mood is heading; the current value eases toward it. */
   setMood(key, value) { this.moodTarget[key] = value; }
+
+  /** Seconds to hold pose `i` this time. */
+  holdFor(i) { return (this.poses[i].hold ?? this.hold)(this.mood); }
 
   /** Start turning to another pose (the next one by default). Ignored mid-turn. */
   startTurn(to = (this.pose + 1) % this.poses.length) {
@@ -79,7 +94,7 @@ export class Entity {
       if (this.turn.t >= this.turnTime) {
         this.pose = this.turn.to;
         this.turn = null;
-        this.holdLeft = this.hold(this.mood);
+        this.holdLeft = this.holdFor(this.pose);
       }
     } else if (this.poses.length > 1 && (this.holdLeft -= dt) <= 0) {
       this.startTurn();
@@ -96,6 +111,19 @@ export class Entity {
   layers() {
     if (!this.turn) return [{ pose: this.poses[this.pose], alpha: 1, squash: 1 }];
     const u = this.turn.t / this.turnTime;
+    if (this.transition === 'flicker') {
+      const from = this.poses[this.turn.from], to = this.poses[this.turn.to];
+      const i = FLICKER.findIndex(([at]) => at >= u);
+      const [u0, a0] = FLICKER[Math.max(0, i - 1)], [u1, a1] = FLICKER[Math.max(0, i)];
+      const a = u1 > u0 ? a0 + (a1 - a0) * (u - u0) / (u1 - u0) : a1;
+      // stepped pseudo-random jitter, strongest mid-flicker, gone at either end
+      const step = Math.floor(this.turn.t * JITTER_STEPS);
+      const dx = (Math.sin(step * 12.9898 + this.turn.to * 78.233) * 43758.5453 % 1) * JITTER * Math.sin(Math.PI * u);
+      return [
+        { pose: from, alpha: 1 - a, squash: 1, dx },
+        { pose: to, alpha: a, squash: 1, dx },
+      ].filter(l => l.alpha > 0.001);
+    }
     const squash = 0.12 + 0.88 * Math.abs(Math.cos(Math.PI * u));
     const fade = smoothstep(0.42, 0.58, u);
     return [

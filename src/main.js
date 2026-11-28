@@ -38,9 +38,10 @@ try {
   await scene.loadDrawing(composition03, { at: [1300, 790] });
   // Legs up lies to the right of the room, nearer than the dancers so drawn in front of them.
   await scene.loadDrawing(lifeDraw05, { at: [1283, 1026], backdrop: false });
-  // Stepping and her scribble. depth 0.7 overrides her standing depth to keep her behind
-  // Plant mum (natural depth 760), whose head she overlaps, while staying in front of the room.
-  await scene.loadDrawing(composition01, { at: [-50, 1080], depth: 0.7 });
+  // Stepping, who flickers briefly into her script now and then. depth 0.7 overrides her
+  // standing depth to keep her behind Plant mum (natural depth 760), whose head she overlaps,
+  // while staying in front of the room.
+  await scene.loadDrawing(composition01, { at: [-50, 1080], depth: 0.7, backdrop: false });
 
   // Further along the strip: copies placed by ground point with floor perspective, so their
   // size follows from how far back they stand (y: smaller = further back). Each copy moves
