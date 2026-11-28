@@ -2,6 +2,8 @@ import { Scene } from './engine/scene.js';
 import { buildPanel } from './ui/panel.js';
 import { setupScrolling } from './ui/scroll.js';
 import { setupPopups } from './ui/popup.js';
+import { setupMoving } from './ui/move.js';
+import { loadPositions } from './ui/positions.js';
 import plantMum from './drawings/plantMum.js';
 import lifeDraw05 from './drawings/lifeDraw05.js';
 import lifeDraw02 from './drawings/lifeDraw02.js';
@@ -16,7 +18,8 @@ const scene = new Scene(document.getElementById('stage'), document.getElementByI
   world: { y: 0, h: 1460 },
 });
 buildPanel(document.getElementById('controls'), scene);
-setupPopups(document.getElementById('viewport'), scene);
+const popup = setupPopups(document.getElementById('viewport'), scene);
+setupMoving(document.getElementById('viewport'), scene, popup);
 setupScrolling(document.getElementById('viewport'), scene, {
   left: document.getElementById('hint-left'),
   right: document.getElementById('hint-right'),
@@ -55,6 +58,9 @@ try {
   // size follows from how far back they stand (y: smaller = further back). Each copy moves
   // independently. Scroll right to find them.
   //will add later thanks for building the functionality
+
+  // Characters you've dragged elsewhere (saved in positions.json) override the spots above.
+  await loadPositions(scene);
   
   scene.start();
 } catch (err) {

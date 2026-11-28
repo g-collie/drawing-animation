@@ -4,62 +4,99 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project goal
 
-The aim is to turn the user's hand-drawn line figure drawings into animated "characters". Several characters, each from a different drawing, live in the same space on screen and interact with each other. The user will keep adding drawings over time.
+The aim is to turn the user's hand-drawn figure drawings into animated **characters** who share one side-scrolling scene and, eventually, interact. The user keeps adding drawings; each becomes one or more characters.
 
-**The end goal matters most. The current files are concept art.** `lying-around.html` was a quick prototype made in the Claude app to show the vibe: a drawing that comes alive with subtle, characterful idle motion while its lines bend smoothly instead of breaking. It does not set the format, the stack or the architecture. Choose whatever tech and structure best serves a shared multi-character scene, such as a different renderer, a build setup, or separate asset files instead of embedded data URIs. Don't preserve the single-file HTML shape for its own sake.
+The end goal matters more than any current file. `lying-around.html` (the first prototype, made in the Claude app) only set the vibe: subtle, characterful idle motion, with lines that bend smoothly instead of breaking. Pick whatever structure best serves the multi-character scene.
 
 ## Running
 
-No build step and no dependencies: plain ES modules served as static files. Serve the folder over HTTP, because modules and image loading fail from `file://`. Use `tools/serve.py`: it sends `Cache-Control: no-store`. With plain `python3 -m http.server`, browsers cache the ES modules, and edits (like placement changes in `main.js`) silently don't show up.
+No build step and no dependencies: plain ES modules served as static files.
 
 ```
-python3 tools/serve.py   # then open http://localhost:8000
+python3 tools/serve.py   # then open http://localhost:8000; restart it after editing serve.py
 ```
 
-Debug URL params: `?still` shows everything at rest (a good cutout is then indistinguishable from the original drawing), and `?pins` starts with pins and cutout outlines shown. `window.scene` is exposed for poking at entities and moods from the console. There is no lint or test setup.
+- **Use `tools/serve.py`, not `python3 -m http.server`.** It sends `Cache-Control: no-store`; otherwise browsers cache the modules and edits silently don't show up. It also accepts `POST /positions`, which writes `positions.json` (drag-to-move saves), and listens on 127.0.0.1 only. Modules and images don't load from `file://`.
+- Debug: `?still` shows everything at rest (a good cutout is then indistinguishable from the drawing), `?pins` starts with pins and cutout outlines shown, and `window.scene` is exposed in the console.
+- There is no lint or test setup.
+- **Drawings are gitignored** (all images are): `figureDrawings/` exists only locally, so a fresh clone has no art.
+- **Verifying without a browser:** in past sessions Claude wasn't allowed to start a server or headless Chrome. Instead it checked engine logic in Node, faking canvases with `{ width, height, getContext: () => ({ getImageData, putImageData }) }`, and checked cutouts, pins and layouts with Python previews (opencv/numpy in a scratch venv). Say so when something hasn't been seen running.
 
-Drawings live in `figureDrawings/` and are **gitignored** (all images are), so a fresh clone has no art. The app needs the drawing files present locally.
+## How the user works
+
+- They tune placements by hand in `src/main.js`, or by dragging characters (saved in `positions.json`). Don't overwrite their numbers; convert them if the placement system changes.
+- They commit by asking ("commit the current changes"). Commit only when asked.
+- They give feedback by eye ("too sudden", "a bit bigger"). Make the change, explain what moved, and name the knob that tunes it.
+- Mood inputs: they like simple per-character sliders (Boredom, Restlessness) that change how a character moves. Keep them simple, not an emotion system.
 
 ## Architecture (`src/`)
 
-- `engine/scene.js`: `Scene` is the shared world: a long horizontal strip viewed like a **side-scroller**. The camera always fits `world.y..world.y+world.h` to the canvas height and scrolls sideways across the bounds of everything added, plus `margin` at each end. It starts at the left end. Off-screen entities keep their clocks running but skip deforming and drawing. Floor **perspective** `{ horizon, middle }`: something standing at y = `middle` is drawn at its `baseScale`, and it shrinks linearly toward the horizon. `scene.loadDrawing(def, opts)` brings a drawing in. Each character is cut out into its own entity, and the rest becomes a backdrop unless `backdrop: false`. You place it either by `at: [x, y]`, the ground point where `def.anchor` lands, which gets perspective scale and depth = y, or by legacy `x, y, scale`, the top-left corner with an explicit scale. Loading a drawing twice gives independent copies; clocks start at random phases. **Draw order** comes from where things stand: a character's depth is the world y of its ground point. That's its `anchor` (or its first pose's), else the drawing's `anchor` if it has one character, else the bottom-centre of its cutout. Nearer characters draw in front. An opaque backdrop (the room) is always at the back. A transparent backdrop (a prop) sits just behind its furthest-back character. `depth: n` on a placement overrides this for that drawing: its characters get n and its backdrop n − 1.
-- `engine/cutout.js`: splits a drawing into layers. `cutOut` clips a character along its polygon. `fillHoles` paints the same polygons with paper colour on the backdrop, eroded by 3px, so a moving character never reveals a static copy of itself. Paper colour is sampled from the drawing's corner.
-- `engine/entity.js`: `Entity` is one or more **poses** (each a texture on a warp mesh with its own pins) with a world transform (`x`, `y`, `scale`, `rotation`, `depth`). `x, y` is where the active pose's `anchor` sits. A multi-pose character holds a pose for `hold(mood)` seconds, then turns. The turn narrows her horizontally around the anchor like a spinning paper cutout, crossfades the poses at the thinnest point, and widens again. If the character defines `limbs` (named body points in each pose), extra limb pins (shown as `name ↝` in Show pins) pull each limb part of the way toward its spot in the other pose during the turn. That's `turnReach` (0..1), capped at `turnMax` source px. The outgoing pose reaches toward the incoming one, and the incoming pose starts reaching back and settles. With `turnLead: s`, the reach starts s seconds before the flip: 60% happens in that lead-in, during the end of the hold, and the rest during the turn. The Turn button calls `requestTurn()`, which goes through the lead-in. `transition: 'flicker'` swaps poses instead with a soft glitch. The incoming pose fades in through a couple of opacity pulses (the `FLICKER` keyframes in entity.js), with a small stepped sideways jitter. Each pose can have its own `hold`, and a pose with `paper: 'clear'` is cut from a transparent-paper sheet. `layers()` says what to draw each frame. The panel adds a Turn button for her. Characters also have `moods` (0..1 sliders that ease toward their targets), named `clocks` whose tempo depends on mood, and an optional `think(self, scene, dt)` hook meant for reacting to other characters.
-- `engine/warp.js`: `WarpMesh` is a grid of about 12px cells. Pins pull vertices with a Gaussian falloff, and sparse weights are computed once.
-- `engine/renderer.js`: WebGL1. It draws each entity's mesh with premultiplied alpha, in depth order.
-- `engine/motion.js`: time-shaping helpers (`breath`, `sigh`, `taps`, `keyframes`, `ease`).
-- `drawings/<name>.js`: one data file per drawing. It holds `src`, backdrop pins, and `characters`, each with a `cutout` polygon, `moods`, `clocks` and `pins` (`{ name, at, radius, move(clock, mood) -> [dx, dy] }`). **All coordinates, radii and motion amplitudes are in the source drawing's pixels.** The engine converts them to working and local space. Optional fields:
-  - `resolution` works on a scaled-down copy of a large source.
-  - `baseScale` sets the drawing's scale on the floor's middle line, and `anchor` its ground point in source px. Both are needed for `at` placement.
-  - `ink` and optional `fill` give the drawing's flat colours; paper is sampled from the corner. `recolor` reads every pixel as a blend of its two nearest palette colours, so antialiasing survives.
-  - `adapt: { paper, ink }` swaps the drawing's own paper or ink colour for the scene's. Characters get the scene's paper, which keeps their bodies opaque. An adapted backdrop's paper turns **transparent** instead, so a non-primary drawing can bring its props, like composition03's scrolls, without a paper rectangle.
-- `main.js`: builds the scene. **World units are plantMum's drawing pixels**, and the view height is her room's 1460. Everyone except the room is placed with `at`. The user's hand-tuned positions were converted to matching ground points. Stepping keeps the user's manual `depth: 0.7`, which puts her behind Plant mum. Put new drawings further right to extend the strip. Characters have human names (`name`, shown on the card) and a working `title`:
-  - Iris ("Plant mum"), in her room in the middle.
-  - Juno, "Legs up" (`lifeDraw05`), to the right. The user placed her by hand.
-  - Clara, "Stretching / Thinking" (`lifeDraw02`), to the left. One model in **two poses**: she stands where the stretching pose was drawn and turns around into the thinking pose and back. Her slate paper is swapped for cream, and her navy line is kept.
-  - Vera ("Twisting") and Nadia ("Reaching") (`composition03`), at the far right. They're red-filled with black outlines, threaded through black scrolls. The scrolls are a transparent backdrop with a travelling wave that fades out near the dancers, so the scrolls don't kink where they meet the cutouts.
-  - Rosa, "Stepping" (`composition01`). She's coral with sketchy black line, seen from behind mid-step. Her drawing's abstract script is her **second pose**: with `transition: 'flicker'` she flickers into the script for under a second (the script pose has a short random `hold`), then back. The script pose uses `paper: 'clear'`, so only its strokes show. She uses a list of fill colours (body, script, the script's green flecks) and is loaded with `backdrop: false`.
-  - Delphine, "Leopardskin" (`leopardskin`, the file is spelled `leaopardskin copy.png`), right of the dancers. One model in **three poses**: reclining, perching, kneeling. She turns between them in that order, at the same cadence as Stretching / Thinking. Her pose anchors are her **hips**, so her hips stay put through turns, and her character-level `anchor` (the floor point) still sets draw order. Her limbs start reaching 1.2 s before each flip (`turnLead`). She's blue halftone with navy outline on pink. With `paperInside: 'keep'`, the pink halftone inside her body stays pink, and only the paper around her turns cream. `keepEnclosedPaper` in cutout.js does this: it thickens her lines slightly, flood-fills the outside, and restores the original paper colour wherever the fill didn't reach. The exceptions are enclosed **gaps between limbs**, which stay cream. A gap is an enclosed region walled in mostly by outline ink rather than fill dots, with no background within `reach` px, meaning there's body on its far side all round. Halftone tones fail the first test, and a pale limb fails the second. Her cutouts are traced in ink mode, because fill mode cuts into the sparse halftone.
-- `ui/panel.js`: scene-wide controls along the bottom (Pause, Show pins, Speed).
-- `ui/popup.js`: each character's **hover card**. Hover over her on the stage, or tap her on touch screens, and a card opens by the cursor. It shows her human `name`, her `title` and current pose, her mood sliders, a Turn or Flicker button, and live placement info: where she stands, the `at` or top-left she's placed with, her scale as base × perspective, and her depth. It uses `scene.characterAt()`, which hit-tests against the active pose's outline via `Entity.toLocal()`, ignoring the warp. The card stays open while the pointer is over her or the card. `ui/dom.js` holds the small DOM helpers.
-- `ui/scroll.js`: side-scroll input. Mouse wheel and trackpad, dragging the stage, and arrow or A/D keys (held keys glide). It also toggles the ‹ › edge hints.
+**World and camera** (`engine/scene.js`)
+- World units are plantMum's drawing pixels. The view always shows y `world.y..world.y + world.h` (0..1460, the height of her room) and scrolls sideways across the bounds of everything added, plus a margin. The camera clamps only its target and eases toward it.
+- Floor perspective `{ horizon: -700, middle: 1000 }`: something standing at y = 1000 is drawn at its `baseScale` and shrinks linearly toward the horizon.
+- Draw order (`depth`) is the world y of a character's ground point, so nearer characters draw in front. The opaque room backdrop is always at the back, and a transparent prop sits just behind its furthest-back character. `depth: n` on a placement overrides this, but only while she's at that placed spot.
+- Off-screen entities keep their clocks running but skip deforming and drawing.
 
-**Adding a drawing:** create `drawings/<name>.js`. If the figures stand alone on plain paper, `tools/trace_cutout.py` traces a cutout for each one automatically, ordered left to right. If they're filled with a colour and tangled up with other ink, use `--figure-color R,G,B` to find them by fill instead. It needs opencv-python-headless and numpy, which aren't installed system-wide, so use a venv. It also prints the paper and ink colours and can write a preview. Otherwise, trace the polygon by hand with a few px of margin, and hug tightly wherever the figure touches other objects so no piece of them moves with her. Then load it in `main.js`. Check the result with `?still` and Show pins. Pins whose falloff crosses the cutout edge make the backdrop's lines kink at the seam, so keep strong motion away from where the cutout meets other lines.
+**Loading drawings** (`scene.loadDrawing(def, opts)`)
+- Each character is cut out into its own entity, and the rest becomes a backdrop unless `backdrop: false`.
+- Placement is either `at: [x, y]`, where `def.anchor` (the ground point) lands, with perspective scale and an optional `scale` override of `baseScale`; or legacy `x, y, scale` (top-left, no perspective). `rotate` is in degrees.
+- Loading a drawing twice gives independent copies: ids get `#2`, and clocks start at random phases.
+- Recolouring (`engine/cutout.js`): `ink` and `fill` (one colour or a list) name the drawing's flat colours, and paper is sampled from the corner. Every pixel is read as a blend of its two nearest palette colours. `adapt: { paper, ink }` swaps them for the scene's: characters get the scene's cream paper, and an adapted backdrop's paper turns transparent.
+- `paperInside: 'keep'` (used by Delphine) restores the drawing's own paper colour where it's enclosed by her lines, but not in **gaps between limbs**. A gap is walled in mostly by outline ink and has no background within reach. See `keepEnclosedPaper`.
+- `fillHoles` paints each character's cutout region with paper on the backdrop, so a moving character never reveals a static copy of herself.
 
-## Earlier artefacts
+**Characters** (`engine/entity.js`)
+- An entity has one or more **poses**. Each pose is a texture on a warp mesh (`engine/warp.js`, about 12 px cells, Gaussian pin falloff) with its own pins and an `anchor`, the pivot that stays put through pose changes. `x, y` is where the active pose's anchor sits.
+- Each pin is `{ name, at, radius, move(clock, mood) -> [dx, dy] }`. Named `clocks` advance at mood-dependent tempos. `moods` are 0..1 and ease toward their slider targets.
+- Multi-pose characters hold a pose for `hold(mood)` seconds (or that pose's own `hold`), then change pose using a `transition`:
+  - `'turn'`: a paper-cutout spin around the anchor, crossfading at the thinnest point.
+  - `'flicker'`: soft opacity pulses (the `FLICKER` keyframes) with a small stepped jitter.
+- `limbs` names body points shared across poses. During a turn they reach toward their spot in the other pose: `turnReach` of the way, capped at `turnMax` source px. With `turnLead`, the reach starts that many seconds before the flip.
+- A pose with `paper: 'clear'` shows only its strokes.
+- `layers()` returns what to draw each frame. `toLocal` and `contains` do hit-testing against the pose outline, ignoring the warp. `think(self, scene, dt)` is an unused hook meant for interaction.
+- `engine/renderer.js` is WebGL1 with premultiplied alpha. Each draw takes the pose anchor, a horizontal squash and an alpha. `engine/motion.js` has the timing helpers (`breath`, `sigh`, `taps`, `keyframes`).
 
-- `lying-around.html`: the original single-file prototype made in the Claude app, now superseded by `index.html`. The drawing is embedded as a base64 data URI on one line of about 280 KB, so don't Read the whole file.
-- `getting-up.gif`: a reference animation of a figure getting up. There is no source for it in the repo.
+**Drawing files** (`src/drawings/<name>.js`)
+- One data file per drawing: `src`, `resolution`, `baseScale`, `anchor`, colours, `adapt`, optional backdrop pins, and `characters`. Each character has a human `name`, a working `title`, moods, clocks, and either a `cutout` and `pins` or `poses`.
+- **All coordinates, radii and motion amplitudes are in source-drawing pixels.** The engine converts them.
 
-## What the prototype gets right (keep the feel)
+**UI** (`src/ui/`)
+- `panel.js`: scene controls along the bottom (Pause, Show pins, Speed).
+- `popup.js`: a character's **hover card** (or tap). It shows her name, title and pose, mood sliders, Turn or Flicker, Reset position, and live placement info. It closes 300 ms after the pointer leaves both her and the card.
+- `move.js` and `positions.js`: **drag a character to move her.**
+  - A press is caught in the capture phase, so it doesn't scroll the scene.
+  - She rescales around the grabbed point, which stays under the cursor.
+  - The scroll limits freeze during the drag.
+  - On release, moved characters' ground points are saved to `positions.json` (`{ entityId: [x, y] }`), or to localStorage without serve.py. **`positions.json` overrides main.js placements**, so if an `at` edit doesn't take effect, check there or use Reset position.
+- `scroll.js`: wheel and trackpad, dragging the floor, arrow or A/D keys, and the edge hints. `dom.js` has small helpers.
 
-- **Smooth mesh warp, not rigging.** The image is mapped onto a fine grid of points, about 85×99 vertices drawn with WebGL. "Pins" (`[x, y, radius, motion(t) → [dx, dy]]` in image pixels) move over time. Each grid vertex moves by a mix of the nearby pins' offsets, weighted by Gaussian falloff, and the weights are computed once at startup. Because the influence fades smoothly with distance, the lines bend instead of breaking.
-- **Personality from layered timing.** Motion is a pure function of `t` built from small pieces: slow breathing (about 4.4 s), a deep sigh every 13 s in which the head drops back, a lazy keyframed knee flop with the thigh and shin following partway, and short bursts of foot flexes and finger drums. Background elements barely move, or don't move at all. The plants sway slightly, while the floor, the vases and the quote stay still.
-- **Tuning controls.** "Boredom" scales how big the movements are, "Speed" scales time, and "Show pins" displays the control points as they move. The pin display is the main tool for placing and checking pins.
-- **Mood inputs (the user likes this idea).** Controls like "Boredom" that change a character's current mood should carry forward. Keep them simple: a few sliders or toggles per character, or for the whole scene, that change how the characters move and behave. Don't build an elaborate emotion system.
+## Current cast (`src/main.js`)
+
+Placements are the user's; dragged positions in `positions.json` (if any) override them.
+
+| Name (title) | Drawing | Notes |
+|---|---|---|
+| Iris (Plant mum) | `plantMum` | Lies on the rug in her room, the only backdrop. Moving her leaves a cream patch in the rug. |
+| Clara (Stretching / Thinking) | `lifeDraw02` | Two poses, `turn`, with limb reach. Left of the room. |
+| Rosa (Stepping) | `composition01` | Figure plus a `paper: 'clear'` script pose with `flicker`; the script shows for under a second. Hand-set `depth: 0.7` keeps her behind Iris's head. |
+| Vera (Twisting), Nadia (Reaching) | `composition03` | Red-filled dancers. Their black scrolls are a transparent backdrop with a travelling wave. |
+| Juno (Legs up) | `lifeDraw05` | Top-down lying figure, right of the room. |
+| Delphine (Leopardskin) | `leopardskin` (file spelled `leaopardskin copy.png`) | Three poses (reclining, perching, kneeling), `turn`, with pose anchors at her **hips**, `turnLead: 1.2`, and `paperInside: 'keep'` (pink halftone kept, limb gaps cleared). `baseScale: 0.464` gives 0.41 at mid-frame. Her perching feet leave the frame below about `at` y 1030. |
+
+## Adding a drawing
+
+1. Look at it: palette, how many figures, what touches them.
+2. Trace cutouts with `tools/trace_cutout.py` (needs opencv-python-headless and numpy; use a venv). It prints one polygon per figure, left to right, plus the paper and ink colours.
+   - Default ink mode is for figures standing alone on paper, or with mostly closed outlines, like halftone.
+   - `--figure-color R,G,B` finds solidly filled figures tangled up with other ink.
+   - Hand-trace when the figure touches other objects (plantMum): hug tightly where she touches them.
+3. Check outlines and pin positions on Python previews. Place pins on joints, with amplitudes in source px. Mirror existing drawing files for moods, clocks and motion style.
+4. Add it to `main.js` with `at`. Check with `?still` and Show pins. Strong motion near a cutout edge kinks the backdrop's lines at the seam.
 
 ## Still open
 
-- **Behaviour states.** Motion is still a set of fixed loops shaped by mood. Poses can switch, but only by turning on a timer, and only between poses drawn as separate figures. Reacting to other characters through `think` isn't built yet.
-- **Large moves.** A mesh warp only bends a drawing a little. Big pose changes, like getting up, will need another approach, such as several drawings per character or swapping poses.
-- **Backdrop gaps.** If a character moves far from where it was drawn, the paper-filled hole in its original backdrop shows, because the rug lines under it were never drawn.
+- **Interaction:** characters don't react to each other yet (the `think` hook is unused). Moods only change through sliders.
+- **Large moves:** a mesh warp only bends a drawing a little. Bigger changes go through extra poses (turn or flicker), not motion.
+- **Backdrop gaps:** moving a character far from where she was drawn exposes the paper-filled hole in her original backdrop (relevant for Iris).
+- **Loading cost:** recolouring big drawings in JS on every load takes time; caching the processed textures would help as the cast grows.
+- `lying-around.html` (superseded prototype; one line of about 280 KB, don't Read it whole) and `getting-up.gif` (reference animation) are earlier artefacts.

@@ -35,18 +35,13 @@ export class Scene {
   }
 
   add(entity) {
+    // ids must be unique (positions are saved by id): a second copy of a drawing gets #2, ...
+    for (let base = entity.id, n = 2; this.entities.some(o => o.id === entity.id); n++) entity.id = `${base}#${n}`;
     this.entities.push(entity);
     this.entities.sort((a, b) => a.depth - b.depth);
-    entity.bounds = { x0: Infinity, x1: -Infinity };
-    for (const pose of entity.poses) {
-      this.handles.set(pose, this.renderer.prepare(pose.source, pose.mesh));
-      const { width: w, height: h } = pose.source;
-      for (const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
-        const [x] = entity.toWorld(cx, cy, pose);
-        entity.bounds.x0 = Math.min(entity.bounds.x0, x);
-        entity.bounds.x1 = Math.max(entity.bounds.x1, x);
-      }
-    }
+    for (const pose of entity.poses) this.handles.set(pose, this.renderer.prepare(pose.source, pose.mesh));
+    if (entity.ground) entity.home = { x: entity.x, y: entity.y, scale: entity.scale, depth: entity.depth, ground: [...entity.ground] };
+    this.computeBounds(entity);
     this.content.x0 = Math.min(this.content.x0, entity.bounds.x0);
     this.content.x1 = Math.max(this.content.x1, entity.bounds.x1);
     this.listeners.forEach(fn => fn(entity));
@@ -54,6 +49,55 @@ export class Scene {
   }
 
   onAdd(fn) { this.listeners.push(fn); }
+
+  /** Horizontal world extent of an entity across all its poses. */
+  computeBounds(entity) {
+    entity.bounds = { x0: Infinity, x1: -Infinity };
+    for (const pose of entity.poses) {
+      const { width: w, height: h } = pose.source;
+      for (const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+        const [x] = entity.toWorld(cx, cy, pose);
+        entity.bounds.x0 = Math.min(entity.bounds.x0, x);
+        entity.bounds.x1 = Math.max(entity.bounds.x1, x);
+      }
+    }
+  }
+
+  /**
+   * Stand a character somewhere else: her ground point goes to (gx, gy). Her size follows the
+   * floor perspective relative to where she was placed, and her draw order follows the new y.
+   * A depth set by hand in main.js only applies at her placed spot (it was chosen for that
+   * spot), so it comes back if she's moved home.
+   */
+  moveCharacter(e, gx, gy) {
+    const h = e.home;
+    if (!h) return;
+    gy = Math.min(this.world.y + this.world.h, Math.max(this.world.y, gy));
+    const f = this.perspectiveScale(gy) / this.perspectiveScale(h.ground[1]);
+    e.scale = h.scale * f;
+    e.x = gx + (h.x - h.ground[0]) * f;
+    e.y = gy + (h.y - h.ground[1]) * f;
+    e.ground = [gx, gy];
+    e.moved = Math.hypot(gx - h.ground[0], gy - h.ground[1]) > 0.5;
+    e.depth = e.moved || e.placement?.manualDepth === undefined ? gy : h.depth;
+    this.entities.sort((a, b) => a.depth - b.depth);
+    this.computeBounds(e);
+    // While she's being dragged the scroll limits stay put; otherwise moving the outermost
+    // character would shove the camera around under the cursor.
+    if (!this.dragging) this.updateContent();
+  }
+
+  /** Recompute the scrollable extent from every entity's bounds. */
+  updateContent() {
+    this.content = { x0: Infinity, x1: -Infinity };
+    for (const o of this.entities) {
+      this.content.x0 = Math.min(this.content.x0, o.bounds.x0);
+      this.content.x1 = Math.max(this.content.x1, o.bounds.x1);
+    }
+  }
+
+  /** Put a moved character back where her drawing's placement puts her. */
+  resetCharacter(e) { if (e.home) this.moveCharacter(e, ...e.home.ground); }
 
   /** Called every frame with real (unscaled, unpaused) seconds. */
   onFrame(fn) { this.frameHooks.push(fn); }
@@ -245,7 +289,8 @@ export class Scene {
     const scale = h / this.world.h;
     this.view.w = w / scale;
     if (this.camX === null) this.camX = this.camTarget = this.clampCam(-Infinity); // start at the left end
-    this.camX = this.clampCam(this.camX);
+    // only the target is clamped; the camera eases toward it, so a change in the limits (a
+    // character dropped further out, a resized window) glides rather than jumps
     this.camTarget = this.clampCam(this.camTarget);
     this.view.x0 = this.camX;
     this.view.x1 = this.camX + this.view.w;
