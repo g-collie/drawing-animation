@@ -5,6 +5,7 @@ import plantMum from './drawings/plantMum.js';
 import lifeDraw05 from './drawings/lifeDraw05.js';
 import lifeDraw02 from './drawings/lifeDraw02.js';
 import composition03 from './drawings/composition03.js';
+import composition01 from './drawings/composition01.js';
 
 const scene = new Scene(document.getElementById('stage'), document.getElementById('overlay'), {
   // World units are Plant mum's drawing pixels. The view always shows y 0..1460 (her room's
@@ -26,24 +27,26 @@ if (params.has('pins')) scene.showPins = true;
 try {
   // World units are Plant mum's drawing pixels; her room is the backdrop.
   await scene.loadDrawing(plantMum);
-  // The others join without their own backdrops.
-  // Stretching / Thinking: one model, two poses. She stands where the stretching pose was drawn
-  // and turns around into the thinking pose now and then.
-  await scene.loadDrawing(lifeDraw02, { x: -400, y: 0, scale: 0.3, depth: 0.5, backdrop: false });
+  // Everyone else is placed by ground point (`at`: where their feet, or a lying body's middle,
+  // touch the floor). Size follows floor perspective and draw order follows that y, so nearer
+  // characters are drawn in front. Add `depth: n` to a line to override the draw order (the
+  // room is always at the back; characters' natural depths are their ground y, ~700-1300).
+  //
+  // Stretching / Thinking: one model, two poses. She turns around between them now and then.
+  await scene.loadDrawing(lifeDraw02, { at: [-338, 1080], backdrop: false });
   // Twisting and Reaching dance at the far right, with their scrolls (a transparent backdrop).
-  await scene.loadDrawing(composition03, { x: 800, y: -100, scale: 0.25, depth: 0.5 });
-  // Legs up lies to the right of the room, in front of Plant mum (depth 0.5).
-  await scene.loadDrawing(lifeDraw05, { x: 800, y: 470, scale: 0.27, rotate: 0, depth: 0.5, backdrop: false });
+  await scene.loadDrawing(composition03, { at: [1300, 790] });
+  // Legs up lies to the right of the room, nearer than the dancers so drawn in front of them.
+  await scene.loadDrawing(lifeDraw05, { at: [1283, 1026], backdrop: false });
+  // Stepping and her scribble. depth 0.7 overrides her standing depth to keep her behind
+  // Plant mum (natural depth 760), whose head she overlaps, while staying in front of the room.
+  await scene.loadDrawing(composition01, { at: [-50, 1080], depth: 0.7 });
 
   // Further along the strip: copies placed by ground point with floor perspective, so their
   // size follows from how far back they stand (y: smaller = further back). Each copy moves
   // independently. Scroll right to find them.
-  await scene.loadDrawing(lifeDraw02, { at: [2600, 1150], backdrop: false });   // near: larger
-  await scene.loadDrawing(lifeDraw05, { at: [3300, 1000], backdrop: false });
-  await scene.loadDrawing(composition03, { at: [4200, 850] });                  // further back
-  await scene.loadDrawing(lifeDraw02, { at: [5300, 1000], backdrop: false });   // middle line
-  await scene.loadDrawing(lifeDraw05, { at: [6000, 1100], rotate: 90, backdrop: false });
-
+  //will add later thanks for building the functionality
+  
   scene.start();
 } catch (err) {
   document.getElementById('error').textContent = err.message;

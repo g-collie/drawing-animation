@@ -1,6 +1,6 @@
 import { Renderer } from './renderer.js';
 import { Entity } from './entity.js';
-import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHoles } from './cutout.js';
+import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHoles, bounds } from './cutout.js';
 
 // The shared space every character lives in: a long horizontal strip, viewed like a side-
 // scrolling game. The camera always fits the strip's height (`world.y`, `world.h`) to the
@@ -97,14 +97,21 @@ export class Scene {
    * Placement, either:
    *  - `at: [x, y]`: where the drawing's `anchor` (its ground point: feet, or a lying body's
    *    centre) touches the floor. Scale is `def.baseScale` (or `scale`, to override) times the
-   *    floor perspective at that y, and depth defaults to y so nearer things draw on top.
+   *    floor perspective at that y.
    *  - `x`, `y`, `scale`: the drawing's top-left corner and an explicit scale, no perspective.
    * `rotate` turns the drawing about its placement point, in degrees clockwise. Loading the
    * same drawing twice gives two independent copies.
    *
+   * Draw order (depth) comes from where each character stands: the world y of its ground point,
+   * so nearer characters draw in front. The ground point is the character's `anchor` (or its
+   * first pose's), else the drawing's `anchor` if it has one character, else the bottom-centre
+   * of its cutout. An opaque backdrop (a room) sits behind everything; a transparent one (a prop)
+   * sits just behind the furthest-back of its own characters. `depth: n` overrides all of this for the drawing: its
+   * characters get n (in listed order) and its backdrop n - 1.
+   *
    * Drawing options: `resolution` works on a scaled-down copy of a large source (all
-   * coordinates in the definition stay in source pixels). `ink` and optional `fill` name the
-   * drawing's flat colours (paper is sampled). `adapt: { paper, ink }` swaps the drawing's
+   * coordinates in the definition stay in source pixels). `ink` and optional `fill` (one colour
+   * or a list) name the drawing's flat colours (paper is sampled). `adapt: { paper, ink }` swaps the drawing's
    * paper and/or ink for the scene's: characters get the scene's paper, and a backdrop's
    * paper turns transparent so it can sit over other things.
    *
@@ -125,41 +132,31 @@ export class Scene {
       const [ax, ay] = def.anchor ?? [0, 0];
       x = at[0] - (cos * ax - sin * ay) * scale;
       y = at[1] - (sin * ax + cos * ay) * scale;
-      depth ??= at[1];
     }
     scale ??= 1;
-    depth ??= 0;
     const k = scale / res; // working pixels -> world units
     const place = (px, py) => [x + (cos * px - sin * py) * k, y + (sin * px + cos * py) * k];
     const sheet = toCanvas(img, res);
     const paper = samplePaper(img);
     const sc = ([px, py]) => [px * res, py * res];
-    const posesOf = c => c.poses ?? [{ name: c.id, cutout: c.cutout, pins: c.pins }];
+    const posesOf = c => c.poses ?? [{ name: c.id, cutout: c.cutout, pins: c.pins, anchor: c.anchor }];
     const cutouts = def.characters.flatMap(c => posesOf(c).map(p => p.cutout.map(sc)));
     const added = [];
 
     // Colour map for this drawing: [from, to] per palette colour, paper first.
     const ink = def.ink ?? [0, 0, 0];
     const adapt = def.adapt ?? {};
+    const fills = !def.fill ? [] : Array.isArray(def.fill[0]) ? def.fill : [def.fill];
     const colours = paperTo => [
       [paper, paperTo],
       [ink, adapt.ink ? this.ink : ink],
-      ...(def.fill ? [[def.fill, def.fill]] : []),
+      ...fills.map(f => [f, f]),
     ];
-
-    if (backdrop) {
-      const source = fillHoles(sheet, cutouts, paper);
-      if (adapt.paper || adapt.ink) recolor(source, colours(adapt.paper ? null : paper));
-      else this.paper = paper;
-      added.push(this.add(new Entity({
-        id: `${def.id}:backdrop`, source, x, y, scale: k, rotation, depth,
-        pins: scalePins(def.backdrop?.pins ?? [], res, p => sc(p)),
-      })));
-    }
 
     const figures = adapt.paper || adapt.ink ? copyCanvas(sheet) : sheet;
     if (figures !== sheet) recolor(figures, colours(adapt.paper ? this.paper : paper));
 
+    const charDepths = [];
     for (const [i, c] of def.characters.entries()) {
       const poses = posesOf(c).map(p => {
         const poly = p.cutout.map(sc);
@@ -178,13 +175,33 @@ export class Scene {
         };
       });
       const [ex, ey] = place(...poses[0].at);
+      const ground = c.anchor ?? posesOf(c)[0].anchor ?? (def.characters.length === 1 ? def.anchor : null);
+      const b = bounds(posesOf(c)[0].cutout.map(sc), 0);
+      const [, groundY] = ground ? place(...sc(ground)) : place(b.x + b.w / 2, b.y + b.h);
+      const d = depth !== undefined ? depth + i * 0.01 : groundY;
+      charDepths.push(d);
       added.push(this.add(new Entity({
         ...c,
         id: `${def.id}:${c.id}`,
         poses,
         turnMax: (c.turnMax ?? Infinity) * res,
         x: ex, y: ey, scale: k, rotation,
-        depth: depth + (c.depth ?? 1 + i),
+        depth: d,
+        ground: [ex, groundY],
+      })));
+    }
+
+    if (backdrop) {
+      const opaque = !(adapt.paper || adapt.ink);
+      const source = fillHoles(sheet, cutouts, paper);
+      if (opaque) this.paper = paper;
+      else recolor(source, colours(adapt.paper ? null : paper));
+      const backDepth = depth !== undefined ? depth - 1
+        : opaque ? -1e9
+        : Math.min(...charDepths, def.anchor ? place(...sc(def.anchor))[1] : Infinity) - 1;
+      added.push(this.add(new Entity({
+        id: `${def.id}:backdrop`, source, x, y, scale: k, rotation, depth: backDepth,
+        pins: scalePins(def.backdrop?.pins ?? [], res, p => sc(p)),
       })));
     }
     return added;
