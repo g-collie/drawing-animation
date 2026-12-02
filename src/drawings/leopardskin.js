@@ -29,6 +29,21 @@ export default {
     id: 'model',
     name: 'Delphine',
     title: 'Leopardskin',
+    // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+    thoughts: [
+      'every spot is a small eclipse',
+      'I am patient, like pink',
+      "spots don't change, poses do",
+      'the hips decide',
+      'lounge is a verb',
+      'somewhere a leopard is missing me',
+      'Iris and I keep a vigil for the floor',
+      'the eye rose sees me as I was three poses ago',
+      "each spot is a door the crab can't use",
+      'my three selves take turns being the dream',
+      'perching is the moment before I become furniture',
+      "Juno's feet point at the missing leopard",
+    ],
     paperInside: 'keep', // her body keeps its pink halftone; only the paper around her turns cream
     moods: {
       boredom: { label: 'Boredom', value: 0.5 },

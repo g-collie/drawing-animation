@@ -25,6 +25,21 @@ export default {
     id: 'legsUp',
     name: 'Juno',
     title: 'Legs up',
+    // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+    thoughts: [
+      'the ceiling is the floor now',
+      'gravity is a rumour',
+      'my feet are thinking',
+      'upside down is a kind of rest',
+      "the blood rushes, I don't",
+      'the sky is under me',
+      'Iris and I are one sentence, said lying down',
+      "from here, Vera's spiral unwinds the other way",
+      'the floor is only a rumour the ceiling spreads',
+      'the palms grow down into my sky',
+      'to lie still is to orbit politely',
+      "Delphine's spots are the stars I sleep under",
+    ],
 
     // Traced automatically: ink dilated to close gaps, flood-filled from the border,
     // then eroded back to about 14px of margin.

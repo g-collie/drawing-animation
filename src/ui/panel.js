@@ -7,6 +7,7 @@ export function buildPanel(root, scene) {
     el('legend', { textContent: 'Scene' }),
     toggle('Pause', (on, b) => { scene.paused = on; b.textContent = on ? 'Play' : 'Pause'; }),
     toggle('Show pins', on => { scene.showPins = on; }),
+    toggle('Hide thoughts', on => { scene.showThoughts = !on; }),
     slider('Speed', 1, 0.25, 2, 0.05, v => { scene.speed = v; }),
     el('span', { className: 'hint-text', textContent: 'Hover a character for her controls · drag her to move her' }),
   ]));

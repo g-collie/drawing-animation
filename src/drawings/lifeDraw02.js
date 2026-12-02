@@ -33,6 +33,23 @@ export default {
     id: 'model',
     name: 'Clara',
     title: 'Stretching / Thinking',
+    // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+    thoughts: [
+      'the stretch thinks before I do',
+      'my elbows know something',
+      'a thought is just a turn of the head',
+      'which way was I facing?',
+      'the body is a question mark',
+      "behind me there's another me",
+      'I reach, therefore I am',
+      'Rosa is a sentence I almost said',
+      'the glyph knows my other name',
+      'Iris lies down so the floor can stand',
+      'Delphine and I turn on the same hinge, years apart',
+      "my back is the wall's face",
+      'between my two poses lives a third I never meet',
+      "Iris hasn't moved all day. Goals",
+    ],
     moods: MOODS(),
     clocks: CLOCKS,
     // the more restless she is, the sooner she turns around

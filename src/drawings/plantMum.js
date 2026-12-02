@@ -30,6 +30,23 @@ export default {
     id: 'mum',
     name: 'Iris',
     title: 'Plant mum',
+    // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+    thoughts: [
+      'the rug is also lying down',
+      'I water them. Who waters me?',
+      'the ceiling has no opinions',
+      'photosynthesising, slowly',
+      'every leaf is a small yes',
+      'is the floor holding me, or am I holding it?',
+      "roots don't hurry",
+      "I am the room's long exhale",
+      'Clara turns. The room stays where it was',
+      "Rosa's footsteps are written in a language of floors",
+      'a palm is the wind remembering itself',
+      'Juno and I share one horizon, folded',
+      'the eye rose blinks only when no one exists',
+      'the bull exhales the weather',
+    ],
     anchor: [660, 760], // ground point for draw order: she lies on the rug, so her middle
 
     // Traced around her body with a few px of margin. Hugs the shoulder, hand and thigh

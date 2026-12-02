@@ -3,6 +3,7 @@ import { buildPanel } from './ui/panel.js';
 import { setupScrolling } from './ui/scroll.js';
 import { setupPopups } from './ui/popup.js';
 import { setupMoving } from './ui/move.js';
+import { setupThoughts } from './ui/thoughts.js';
 import { loadPositions } from './ui/positions.js';
 import plantMum from './drawings/plantMum.js';
 import lifeDraw05 from './drawings/lifeDraw05.js';
@@ -21,6 +22,7 @@ const scene = new Scene(document.getElementById('stage'), document.getElementByI
 buildPanel(document.getElementById('controls'), scene);
 const popup = setupPopups(document.getElementById('viewport'), scene);
 setupMoving(document.getElementById('viewport'), scene, popup);
+setupThoughts(scene); // characters' thought bubbles (lines in each drawing file's `thoughts`)
 setupScrolling(document.getElementById('viewport'), scene, {
   left: document.getElementById('hint-left'),
   right: document.getElementById('hint-right'),

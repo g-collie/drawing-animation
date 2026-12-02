@@ -46,6 +46,21 @@ export default {
       id: 'twisting',
       name: 'Vera',
       title: 'Twisting',
+      // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+      thoughts: [
+        'unwind, rewind',
+        'my hips disagree with my shoulders',
+        'the scrolls are listening',
+        'a spiral never arrives',
+        'twist until it makes sense',
+        'red is a temperature',
+        'Nadia reaches for what I already wound up',
+        'red is the sound a spiral makes',
+        'the scrolls are my thoughts, ahead of time',
+        'Juno sees the underside of my question',
+        'a twist is a straight line, embarrassed',
+        'I unwind toward a centre that keeps leaving',
+      ],
       // Traced by fill colour (tools/trace_cutout.py --figure-color 57,11,9).
       cutout: [
       [1077, 773], [1008, 790], [958, 839], [937, 876], [920, 962], [939, 1038], [989, 1085], [971, 1158],
@@ -91,6 +106,21 @@ export default {
       id: 'reaching',
       name: 'Nadia',
       title: 'Reaching',
+      // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+      thoughts: [
+        'almost',
+        'just one more inch of sky',
+        'the ceiling is a suggestion',
+        'what am I reaching for?',
+        'the arm goes up, the answer stays',
+        'keep time, keep time',
+        'Vera holds the half of the sky I dropped',
+        "the crab's claw and my hand share one intention",
+        'the lattice is a window for things that reach',
+        'my raised knee is a door left ajar',
+        "Juno arrived where I'm going by lying still",
+        "the ceiling is the sky's patience",
+      ],
       cutout: [
       [3026, 532], [2951, 586], [2915, 594], [2720, 774], [2654, 798], [2634, 833], [2588, 872], [2551, 787],
       [2523, 759], [2482, 745], [2421, 746], [2364, 768], [2269, 851], [2214, 881], [2192, 927], [2205, 969],

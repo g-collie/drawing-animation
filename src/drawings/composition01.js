@@ -25,6 +25,22 @@ export default {
     id: 'stepping',
     name: 'Rosa',
     title: 'Stepping',
+    // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
+    thoughts: [
+      'half of me is handwriting',
+      'every step is a sentence',
+      'I was a word once',
+      'mind the gap between letters',
+      'I keep stepping into myself',
+      'ink remembers',
+      "what's the next word?",
+      "Clara's turning is a word with no vowels",
+      "the glyph is what I say when I'm gone",
+      "Iris's quote is reading me back",
+      'each step erases its author',
+      'I flicker so the ink can breathe',
+      'Vera and Nadia: one knot, untied twice',
+    ],
     moods: {
       boredom: { label: 'Boredom', value: 0.5 },
       restless: { label: 'Restlessness', value: 0.5 },

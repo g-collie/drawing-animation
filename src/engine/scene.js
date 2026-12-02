@@ -28,6 +28,8 @@ export class Scene {
     this.camX = this.camTarget = null;  // world x of the view's left edge
     this.view = { x0: 0, x1: 0, w: 0 };
     this.frameHooks = [];
+    this.overlayHooks = [];
+    this.showThoughts = true;
     this.paper = paper;
     this.ink = ink;
     this.entities = [];
@@ -105,6 +107,9 @@ export class Scene {
 
   /** Called every frame with real (unscaled, unpaused) seconds. */
   onFrame(fn) { this.frameHooks.push(fn); }
+
+  /** Called every frame to draw on the 2D overlay: fn(ctx, cam), in device px. */
+  onOverlay(fn) { this.overlayHooks.push(fn); }
 
   /** Scroll the camera by `dx` world units (eased). `immediate` skips the easing, for drags. */
   scrollBy(dx, immediate = false) {
@@ -345,6 +350,7 @@ export class Scene {
       o.height = this.renderer.canvas.height;
     }
     ctx.clearRect(0, 0, o.width, o.height);
+    for (const fn of this.overlayHooks) fn(ctx, cam);
     if (!this.showPins) return;
     const toScreen = ([wx, wy]) => [wx * cam.scale + cam.x, wy * cam.scale + cam.y];
     const dpr = window.devicePixelRatio || 1;

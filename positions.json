@@ -15,6 +15,10 @@
     -511,
     597
   ],
+  "knife01:emblem": [
+    2729,
+    263
+  ],
   "leopardskin:model": [
     3300,
     908
@@ -30,5 +34,9 @@
   "rosette02:emblem": [
     2484,
     269
+  ],
+  "rosette04:emblem": [
+    205,
+    168
   ]
 }

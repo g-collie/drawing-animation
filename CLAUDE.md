@@ -60,7 +60,7 @@ python3 tools/serve.py   # then open http://localhost:8000; restart it after edi
 - `engine/renderer.js` is WebGL1 with premultiplied alpha. Each draw takes the pose anchor, a horizontal squash and an alpha. `engine/motion.js` has the timing helpers (`breath`, `sigh`, `taps`, `keyframes`).
 
 **Drawing files** (`src/drawings/<name>.js`; symbol images live in `symbols/`, also gitignored)
-- One data file per drawing: `src`, `resolution`, `baseScale`, `anchor`, colours, `adapt`, optional backdrop pins, and `characters`. Each character has a human `name`, a working `title`, moods, clocks, and either a `cutout` and `pins` or `poses`.
+- One data file per drawing: `src`, `resolution`, `baseScale`, `anchor`, colours, `adapt`, optional backdrop pins, and `characters`. Each character has a human `name`, a working `title`, `thoughts` (short lines for her thought bubbles), moods, clocks, and either a `cutout` and `pins` or `poses`.
 - **All coordinates, radii and motion amplitudes are in source-drawing pixels.** The engine converts them.
 
 **UI** (`src/ui/`)
@@ -71,6 +71,7 @@ python3 tools/serve.py   # then open http://localhost:8000; restart it after edi
   - She rescales around the grabbed point, which stays under the cursor.
   - The scroll limits freeze during the drag.
   - On release, moved characters' ground points are saved to `positions.json` (`{ entityId: [x, y] }`), or to localStorage without serve.py. **`positions.json` overrides main.js placements**, so if an `at` edit doesn't take effect, check there or use Reset position.
+- `thoughts.js`: **thought bubbles.** Now and then an on-screen character (at most 2 at once) thinks one of the `thoughts` in her drawing file: a cloud pops up near her `head` pin, follows it, and fades. A bubble never covers a character's outline (or another bubble): it takes the first clear spot around her head, moves if anyone gets in the way, and is dropped if nowhere is clear. Bored characters think more often; none while paused. Timings are constants at the top. Drawn on the overlay canvas via `scene.onOverlay`; the panel's Hide thoughts turns them off.
 - `scroll.js`: wheel and trackpad, dragging the floor, arrow or A/D keys, and the edge hints. `dom.js` has small helpers.
 
 ## Current cast (`src/main.js`)
