@@ -39,7 +39,7 @@ export default {
       "Iris's quote is reading me back",
       'each step erases its author',
       'I flicker so the ink can breathe',
-      'Vera and Nadia: one knot, untied twice',
+      'Anahera and Nadia: one knot, untied twice',
     ],
     moods: {
       boredom: { label: 'Boredom', value: 0.5 },

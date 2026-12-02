@@ -43,7 +43,7 @@ try {
   //
   // Stretching / Thinking: one model, two poses. She turns around between them now and then.
   await scene.loadDrawing(lifeDraw02, { at: [-338, 1080], backdrop: false });
-  // Twisting and Reaching dance at the far right, with their scrolls (a transparent backdrop).
+  // Twisting and Reaching dance at the far right, with their koru (a transparent backdrop).
   await scene.loadDrawing(composition03, { at: [1300, 790] });
   // Legs up lies to the right of the room, nearer than the dancers so drawn in front of them.
   await scene.loadDrawing(lifeDraw05, { at: [1283, 1026], backdrop: false });
@@ -52,7 +52,7 @@ try {
   // while staying in front of the room.
   await scene.loadDrawing(composition01, { at: [-50, 1080], depth: 0.7, backdrop: false });
   // Leopardskin (Delphine): one model, three poses (reclining, perching, kneeling), turning
-  // between them. To the right of the dancers' scrolls; scroll right to find her. Placed so all
+  // between them. To the right of the dancers' koru; scroll right to find her. Placed so all
   // three poses sit vertically centred in the frame (y 303..1157, hips at y ~733), where her
   // standard size (baseScale in her drawing file) comes out at 0.41.
   await scene.loadDrawing(leopardskin, { at: [2400, 1050], backdrop: false });

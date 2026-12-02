@@ -34,7 +34,7 @@ export default {
       "the blood rushes, I don't",
       'the sky is under me',
       'Iris and I are one sentence, said lying down',
-      "from here, Vera's spiral unwinds the other way",
+      "from here, Anahera's spiral unwinds the other way",
       'the floor is only a rumour the ceiling spreads',
       'the palms grow down into my sky',
       'to lie still is to orbit politely',

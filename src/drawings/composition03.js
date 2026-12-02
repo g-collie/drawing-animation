@@ -1,7 +1,7 @@
 import { TAU, breath, sigh, taps } from '../engine/motion.js';
 
 // Two dancers, filled deep red with black outlines, on dark green, threaded through a row of
-// black scrolls. Left: twisting, arms crossed at her chest, one leg swept back. Right: seen
+// black koru. Left: twisting, arms crossed at her chest, one leg swept back. Right: seen
 // from behind, one arm reaching over her head, one knee lifted.
 // All coordinates are pixels in the source drawing (5718 × 4160).
 
@@ -18,10 +18,10 @@ const CLOCKS = {
 };
 const sway = (t, period, offset = 0) => Math.sin(TAU * (t + offset) / period);
 
-// A slow wave travels along the scrolls, fading out toward the dancers so the scrolls
+// A slow wave travels along the koru, fading out toward the dancers so the koru
 // don't kink where they pass behind them.
-const scroll = (x, amp, i) => ({
-  name: `scroll ${i + 1}`, at: [x, 1865], radius: 350,
+const koru = (x, amp, i) => ({
+  name: `koru ${i + 1}`, at: [x, 1865], radius: 350,
   move: c => [0, amp * Math.sin(TAU * c.t / 6 - i * 0.9)],
 });
 
@@ -34,29 +34,29 @@ export default {
   ink: [0, 0, 0],
   fill: [57, 11, 9],
   // Green paper becomes the scene's cream inside the dancers and transparent around the
-  // scrolls; the red and black stay.
+  // koru; the red and black stay.
   adapt: { paper: true, ink: false },
 
   backdrop: {
-    pins: [scroll(3490, 10, 0), scroll(3994, 25, 1), scroll(4498, 35, 2), scroll(5002, 40, 3)],
+    pins: [koru(3490, 10, 0), koru(3994, 25, 1), koru(4498, 35, 2), koru(5002, 40, 3)],
   },
 
   characters: [
     {
       id: 'twisting',
-      name: 'Vera',
+      name: 'Anahera',
       title: 'Twisting',
       // now and then one of these drifts up in a thought bubble (ui/thoughts.js)
       thoughts: [
         'unwind, rewind',
         'my hips disagree with my shoulders',
-        'the scrolls are listening',
+        'the koru are listening',
         'a spiral never arrives',
         'twist until it makes sense',
         'red is a temperature',
         'Nadia reaches for what I already wound up',
         'red is the sound a spiral makes',
-        'the scrolls are my thoughts, ahead of time',
+        'the koru are my thoughts, ahead of time',
         'Juno sees the underside of my question',
         'a twist is a straight line, embarrassed',
         'I unwind toward a centre that keeps leaving',
@@ -114,7 +114,7 @@ export default {
         'what am I reaching for?',
         'the arm goes up, the answer stays',
         'keep time, keep time',
-        'Vera holds the half of the sky I dropped',
+        'Anahera holds the half of the sky I dropped',
         "the crab's claw and my hand share one intention",
         'the lattice is a window for things that reach',
         'my raised knee is a door left ajar',
