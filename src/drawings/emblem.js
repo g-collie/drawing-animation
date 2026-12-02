@@ -9,13 +9,14 @@ import { TAU, hash, burst, glances, ease, phase, keyframes } from '../engine/mot
 //  - `suspicious`: eyes that hold a look, dart to another, and narrow (balaclava, helm).
 //  - `swim`: a wave runs down the body to a swishing tail, drifting side to side (the fish).
 //  - `breathe`: slow in-breath, then a snort that billows a cloud out (the bull).
+//  - `wind`: trees lean and sway in gusts, fronds fluttering (the palms).
 //  - `hop`: hops from one foot to the other and back (the eye rose, on its two lowest leaves).
 // `cell` makes the warp mesh finer (working px) for small details like eyes.
 
 export function emblem({ id, src, name, resolution = 1, baseScale, anchor, cutout,
-  skitter, suspicious, hop, swim, breathe, cell }) {
+  skitter, suspicious, hop, swim, breathe, wind, cell }) {
   const moves = [skitter && skitterPins(skitter), suspicious && suspiciousPins(suspicious), hop && hopPins(hop),
-    swim && swimPins(swim), breathe && breathePins(breathe)].filter(Boolean);
+    swim && swimPins(swim), breathe && breathePins(breathe), wind && windPins(wind)].filter(Boolean);
   return {
     id,
     src,
@@ -232,5 +233,37 @@ function breathePins({ from, puffs, head, period = 5, roll = 20 }) {
     pins,
     moods: { temper: { label: 'Temper', value: 0.5 } },
     clocks: { breath: m => 0.6 + 0.8 * m.temper }, // snorts come quicker
+  };
+}
+
+/** How hard the wind blows, 0..1: a steady breeze with gusts that build and die away. */
+const gusts = t => {
+  const g = 0.5 * Math.sin(TAU * t / 7.3) + 0.3 * Math.sin(TAU * t / 3.1 + 1.3) + 0.2 * Math.sin(TAU * t / 1.7 + 2.9);
+  return 0.35 + 0.65 * Math.max(0, g);
+};
+
+/**
+ * Swaying in the wind, which blows toward +x (or -x with `from: 'right'`). Everything leans with
+ * the gusts by `give` × `lean` px (trunks low down give little, crowns and fronds most), rocks
+ * back and forth a little as it springs against the wind, and fronds also flutter `flutter` px.
+ *   parts: [{ name, at: [x, y], radius, give, flutter? }]  leave the bases of trunks unpinned
+ * Knobs: lean, rock (fraction of lean the spring adds), and each part's give and flutter.
+ * Slider: Wind (stronger, quicker gusts).
+ */
+function windPins({ parts, lean = 60, rock = 0.25, from = 'left' }) {
+  const dir = from === 'right' ? -1 : 1;
+  return {
+    pins: parts.map((p, i) => ({
+      name: p.name ?? `frond ${i + 1}`, at: p.at, radius: p.radius,
+      move: (c, m) => {
+        const strength = 0.3 + 1.4 * m.wind, g = gusts(c.wind);
+        const spring = rock * Math.sin(TAU * c.t / 2.4 + p.give); // higher parts lag a touch
+        const dx = lean * p.give * strength * (g + spring);
+        const f = (p.flutter ?? 0) * (0.4 + g) * strength;
+        return [dir * dx + f * Math.sin(TAU * c.t * 1.4 + i * 1.7), f * 0.6 * Math.sin(TAU * c.t * 1.9 + i * 2.3)];
+      },
+    })),
+    moods: { wind: { label: 'Wind', value: 0.5 } },
+    clocks: { wind: m => 0.6 + 0.8 * m.wind }, // gusts come quicker
   };
 }

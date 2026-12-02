@@ -195,7 +195,27 @@ export default [
   }),
   emblem({
     id: 'palms01', src: 'symbols/palms01 copy.jpg', name: 'Palms', // 1698 × 2236
-    resolution: 0.3, baseScale: 0.192, anchor: [841, 1098],
+    resolution: 0.3, cell: 8, baseScale: 0.192, anchor: [841, 1098],
+    // two palms bending in a wind from the left: trunks give more higher up, fronds flutter
+    wind: {
+      lean: 60,
+      parts: [
+        { name: 'left trunk', at: [530, 1150], radius: 220, give: 0.3 },
+        { name: 'left crown', at: [560, 520], radius: 230, give: 1 },
+        { at: [170, 240], radius: 130, give: 1.2, flutter: 4 },
+        { at: [40, 520], radius: 150, give: 1.2, flutter: 6 },
+        { at: [510, 150], radius: 130, give: 1.3, flutter: 4 },
+        { at: [730, 140], radius: 130, give: 1.3, flutter: 4 },
+        { at: [830, 470], radius: 120, give: 1.2, flutter: 4 },
+        { name: 'right trunk', at: [760, 1150], radius: 220, give: 0.3 },
+        { name: 'right crown', at: [1100, 480], radius: 260, give: 1 },
+        { at: [950, 100], radius: 130, give: 1.3, flutter: 4 },
+        { at: [1210, 60], radius: 130, give: 1.3, flutter: 4 },
+        { at: [1430, 80], radius: 150, give: 1.3, flutter: 4 },
+        { at: [1630, 310], radius: 160, give: 1.2, flutter: 6 },
+        { at: [1460, 850], radius: 150, give: 1.2, flutter: 6 },
+      ],
+    },
     cutout: [[1492, 24], [1677, 289], [1516, 906], [631, 2182], [547, 2193], [394, 2124], [360, 2049], [5, 549], [5, 502], [148, 207], [486, 99], [1195, 3]],
   }),
 ];
