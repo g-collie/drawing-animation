@@ -1,4 +1,4 @@
-import { TAU, hash, burst, glances, ease, phase } from '../engine/motion.js';
+import { TAU, hash, burst, glances, ease, phase, keyframes } from '../engine/motion.js';
 
 // Wall emblems: small black-ink symbols from the `symbols/` folder, hung on the wall behind
 // the figures. Each is one character with only its ink showing (no paper), drawn behind
@@ -8,13 +8,14 @@ import { TAU, hash, burst, glances, ease, phase } from '../engine/motion.js';
 //  - `skitter`: legs that scuttle in quick bursts every so often, claws raised (the crabs).
 //  - `suspicious`: eyes that hold a look, dart to another, and narrow (balaclava, helm).
 //  - `swim`: a wave runs down the body to a swishing tail, drifting side to side (the fish).
+//  - `breathe`: slow in-breath, then a snort that billows a cloud out (the bull).
 //  - `hop`: hops from one foot to the other and back (the eye rose, on its two lowest leaves).
 // `cell` makes the warp mesh finer (working px) for small details like eyes.
 
 export function emblem({ id, src, name, resolution = 1, baseScale, anchor, cutout,
-  skitter, suspicious, hop, swim, cell }) {
+  skitter, suspicious, hop, swim, breathe, cell }) {
   const moves = [skitter && skitterPins(skitter), suspicious && suspiciousPins(suspicious), hop && hopPins(hop),
-    swim && swimPins(swim)].filter(Boolean);
+    swim && swimPins(swim), breathe && breathePins(breathe)].filter(Boolean);
   return {
     id,
     src,
@@ -196,5 +197,40 @@ function swimPins({ spine, period = 1.6, lag = 0.9, drift, swish }) {
     pins,
     moods: { lively: { label: 'Liveliness', value: 0.5 } },
     clocks: { swim: m => 0.6 + 0.8 * m.lively }, // quicker beat
+  };
+}
+
+// One breath, 0..1 through it: a slow in-breath (slightly negative), a quick snort out to 1,
+// and a long settle back.
+const SNORT = [[0, 0], [0.45, -0.3], [0.55, 1], [0.75, 0.55], [1, 0]];
+
+/**
+ * Breathing out a cloud: every `period` s a slow in-breath draws the cloud in a little toward
+ * `from` (the nostrils), then a snort pushes each puff `push` px straight out away from `from`,
+ * and it settles back. The puffs also churn gently all the time (`roll` px). With `head`, the
+ * head tosses by `toss` px on the snort.
+ *   puffs: [{ at: [x, y], radius, push }]   head: { at: [x, y], radius, toss: [dx, dy] }
+ * Knobs: period, roll, and the amounts above. Slider: Temper (quicker, harder snorts).
+ */
+function breathePins({ from, puffs, head, period = 5, roll = 20 }) {
+  const out = (c, m) => keyframes(c.breath, period, SNORT) * (0.6 + 0.8 * m.temper);
+  const pins = puffs.map((p, i) => {
+    const away = norm([p.at[0] - from[0], p.at[1] - from[1]]);
+    return {
+      name: `puff ${i + 1}`, at: p.at, radius: p.radius,
+      move: (c, m) => {
+        const b = out(c, m) * p.push, w = TAU * c.t / 6 + i * 2.1;
+        return [away[0] * b + roll * Math.cos(w), away[1] * b + roll * Math.sin(w)];
+      },
+    };
+  });
+  if (head) pins.push({
+    name: 'head', at: head.at, radius: head.radius,
+    move: (c, m) => { const b = Math.max(0, out(c, m)); return [head.toss[0] * b, head.toss[1] * b]; },
+  });
+  return {
+    pins,
+    moods: { temper: { label: 'Temper', value: 0.5 } },
+    clocks: { breath: m => 0.6 + 0.8 * m.temper }, // snorts come quicker
   };
 }

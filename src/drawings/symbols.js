@@ -50,7 +50,21 @@ export default [
   }),
   emblem({
     id: 'bull01', src: 'symbols/bull01 copy.jpg', name: 'Bull', // 2393 × 2110
-    resolution: 0.25, baseScale: 0.160, anchor: [1200, 1068],
+    resolution: 0.25, cell: 8, baseScale: 0.160, anchor: [1200, 1068],
+    // snorts out the cloud below its muzzle: the puffs billow away from the nostrils
+    breathe: {
+      from: [1300, 1320],
+      puffs: [
+        { at: [1460, 1360], radius: 160, push: 15 },  // the stream leaving the nostrils
+        { at: [1300, 1650], radius: 260, push: 40 },
+        { at: [1420, 1900], radius: 240, push: 50 },
+        { at: [1710, 1460], radius: 260, push: 40 },
+        { at: [1810, 1790], radius: 260, push: 55 },
+        { at: [2020, 1330], radius: 260, push: 55 },
+        { at: [2200, 1420], radius: 220, push: 65 },
+      ],
+      head: { at: [1000, 700], radius: 520, toss: [-10, -18] },
+    },
     cutout: [[2332, 1521], [1913, 1991], [1440, 2094], [1322, 2098], [1271, 2078], [311, 1153], [62, 460], [74, 241], [139, 118], [235, 37], [1435, 39], [1613, 151], [1709, 241], [2317, 1310], [2344, 1424]],
   }),
   emblem({
