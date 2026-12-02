@@ -4,12 +4,16 @@
     1175
   ],
   "composition03:reaching": [
-    1470,
-    966
+    1459,
+    804
   ],
   "composition03:twisting": [
-    1175,
-    860
+    1164,
+    727
+  ],
+  "glyph01a:emblem": [
+    -511,
+    597
   ],
   "leopardskin:model": [
     3300,
@@ -23,8 +27,8 @@
     1721,
     1028
   ],
-  "plantMum:mum": [
-    659,
-    759
+  "rosette02:emblem": [
+    2484,
+    269
   ]
 }

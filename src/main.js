@@ -10,6 +10,7 @@ import lifeDraw02 from './drawings/lifeDraw02.js';
 import composition03 from './drawings/composition03.js';
 import composition01 from './drawings/composition01.js';
 import leopardskin from './drawings/leopardskin.js';
+import symbols from './drawings/symbols.js';
 
 const scene = new Scene(document.getElementById('stage'), document.getElementById('overlay'), {
   // World units are Plant mum's drawing pixels. The view always shows y 0..1460 (her room's
@@ -53,6 +54,27 @@ try {
   // three poses sit vertically centred in the frame (y 303..1157, hips at y ~733), where her
   // standard size (baseScale in her drawing file) comes out at 0.41.
   await scene.loadDrawing(leopardskin, { at: [2400, 1050], backdrop: false });
+
+  // Wall emblems (every symbol in drawings/symbols.js): ink-only, hung on the wall behind
+  // everyone. Each `at` is where that symbol's middle hangs; its size
+  // is baseScale in symbols.js (no perspective). Drag them like characters. A symbol left out
+  // of this list isn't shown.
+  const wall = {
+    glyph01a: [-560, 620],   // far left, before Clara
+    rosette04: [130, 230],   // between Clara and Iris's plants
+    obelisk01: [800, 200],   // on Iris's wall, above her knee
+    knife01: [2200, 1000],   // in the gap between Rosa and Delphine
+    rosette02: [2450, 300],  // high up, left of Delphine
+    rosette03: [3200, 165],  // above Delphine
+    // a gallery wall past Delphine: two staggered rows
+    crab01: [4050, 560],
+    bull01: [4480, 300], flower03: [4480, 860],
+    balaclava: [4900, 300], fish01: [4900, 860],
+    crab02: [5320, 560],
+    helm: [5720, 300], flower01: [5720, 860],
+    palms01: [6120, 300], flower02: [6120, 860],
+  };
+  for (const def of symbols) if (wall[def.id]) await scene.loadDrawing(def, { at: wall[def.id] });
 
   // Further along the strip: copies placed by ground point with floor perspective, so their
   // size follows from how far back they stand (y: smaller = further back). Each copy moves

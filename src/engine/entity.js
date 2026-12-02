@@ -44,17 +44,23 @@ export class Entity {
    * @param {number} [o.turnMax=Infinity] cap on that travel, local px
    * @param {number} [o.turnLead=0]     seconds before a turn that the limbs start moving
    *   Limbs: pose.limbs = { name: [x, y] local px }, driven by pins with `limb: name`.
+   * @param {number} [o.cell=12]       warp mesh cell size in working px; smaller bends small
+   *   details (eyes) more smoothly. Pins may have a `core`: a radius that moves rigidly.
+   * @param {Function} [o.flicker]      (clock, mood) => [alpha, dx]: dims the whole entity and
+   *   nudges it sideways (world units) each frame, for things that flicker like a light
+   * @param {boolean} [o.wall]          hangs on the wall: no floor perspective when moved, and
+   *   always drawn behind everyone standing on the floor
    */
   constructor(o) {
     const { poses, source, pins, outline, cutout, ...rest } = o;
     Object.assign(this, {
       name: o.id, scale: 1, rotation: 0, depth: 0, moods: {}, clocks: {}, think: null,
-      hold: () => 12, transition: 'turn', turnTime: 1.4, turnReach: 0.35, turnMax: Infinity, turnLead: 0,
+      cell: 12, hold: () => 12, transition: 'turn', turnTime: 1.4, turnReach: 0.35, turnMax: Infinity, turnLead: 0,
     }, rest);
 
     this.poses = (poses ?? [{ name: o.id, source, pins: pins ?? [], outline }]).map(p => {
-      const mesh = new WarpMesh(p.source.width, p.source.height);
-      for (const pin of p.pins) mesh.addPin(pin.at[0], pin.at[1], pin.radius);
+      const mesh = new WarpMesh(p.source.width, p.source.height, this.cell);
+      for (const pin of p.pins) mesh.addPin(pin.at[0], pin.at[1], pin.radius, pin.core);
       return { anchor: [0, 0], scale: 1, outline: null, limbs: {}, ...p, mesh, offsets: p.pins.map(() => [0, 0]) };
     });
     this.pose = 0;
@@ -69,7 +75,8 @@ export class Entity {
     for (const k of Object.keys(this.clocks)) this.clock[k] = Math.random() * 60;
   }
 
-  get isCharacter() { return Object.keys(this.moods).length > 0; }
+  // characters can be hovered and dragged: anything with moods, and anything on the wall
+  get isCharacter() { return Object.keys(this.moods).length > 0 || !!this.wall; }
 
   /** Set where a mood is heading; the current value eases toward it. */
   setMood(key, value) { this.moodTarget[key] = value; }

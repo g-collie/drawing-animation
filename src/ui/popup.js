@@ -68,7 +68,7 @@ export function setupPopups(stage, scene) {
     const row = (label) => { const dd = el('dd'); info.append(el('dt', { textContent: label }), dd); return dd; };
     const p = e.placement ?? {};
     const rows = {
-      stands: row('Stands at'),
+      stands: row(e.wall ? 'Hangs at' : 'Stands at'),
       moved: row('Moved'),
       placed: row(p.at ? 'Placed at' : 'Top-left'),
       scale: row('Scale'),
@@ -80,7 +80,7 @@ export function setupPopups(stage, scene) {
       const pose = e.poses[e.turn ? e.turn.to : e.pose];
       sub.textContent = [e.title, e.poses.length > 1 ? `${pose.name}${e.turn ? ' (turning)' : ''}` : null].filter(Boolean).join(' · ');
       rows.stands.textContent = `x ${fmt(e.ground[0])}, y ${fmt(e.ground[1])}`;
-      rows.moved.textContent = !e.moved ? 'no (drag her to move)'
+      rows.moved.textContent = !e.moved ? `no (drag ${e.wall ? 'it' : 'her'} to move)`
         : saveState.where === 'browser' ? 'yes, saved in this browser only (run tools/serve.py to save to positions.json)'
         : 'yes, saved to positions.json';
       reset.disabled = !e.moved;
@@ -90,7 +90,8 @@ export function setupPopups(stage, scene) {
         ? `${fmt(p.scale * f, 3)}  (base ${fmt(p.base, 2)} × perspective ${fmt(p.perspective * f, 2)})`
         : fmt(p.scale * f, 3);
       const byHand = p.manualDepth !== undefined && !e.moved;
-      rows.depth.textContent = `${fmt(e.depth, byHand ? 1 : 0)}${byHand ? ' (set by hand in main.js)' : ' (from where she stands)'}`;
+      rows.depth.textContent = byHand ? `${fmt(e.depth, 1)} (set by hand in main.js)`
+        : e.wall ? 'on the wall, behind everyone' : `${fmt(e.depth)} (from where she stands)`;
     };
     live();
   }

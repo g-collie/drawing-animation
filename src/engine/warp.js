@@ -38,16 +38,21 @@ export class WarpMesh {
     this.pins = [];
   }
 
-  /** Add a pin at local (x, y). Only vertices with a meaningful weight are stored. */
-  addPin(x, y, radius) {
+  /**
+   * Add a pin at local (x, y). Only vertices with a meaningful weight are stored. With a `core`,
+   * everything within `core` px moves rigidly with the pin (e.g. a pupil sliding as one piece)
+   * and the falloff of `radius` starts at its edge.
+   */
+  addPin(x, y, radius, core = 0) {
     const idx = [], w = [];
     const inv = 1 / (2 * radius * radius);
     for (let k = 0; k < this.base.length / 2; k++) {
       const dx = this.base[2 * k] - x, dy = this.base[2 * k + 1] - y;
-      const wk = Math.exp(-(dx * dx + dy * dy) * inv);
+      const d = Math.max(0, Math.hypot(dx, dy) - core);
+      const wk = Math.exp(-d * d * inv);
       if (wk > MIN_WEIGHT) { idx.push(k); w.push(wk); }
     }
-    this.pins.push({ x, y, radius, idx: Uint32Array.from(idx), w: Float32Array.from(w) });
+    this.pins.push({ x, y, radius, core, idx: Uint32Array.from(idx), w: Float32Array.from(w) });
   }
 
   /** Displace vertices by each pin's [dx, dy] offset, in the same order pins were added. */

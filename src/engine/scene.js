@@ -8,6 +8,10 @@ import { loadImage, samplePaper, toCanvas, recolor, copyCanvas, cutOut, fillHole
 // render loop and the camera. Off-screen entities keep their clocks running but skip
 // deforming and drawing.
 
+// Things on the wall (`wall: true` drawings) sit this far back in draw order: behind everyone
+// on the floor, in front of an opaque room backdrop (-1e9). Among themselves, lower ones are in front.
+const WALL_DEPTH = -1e6;
+
 export class Scene {
   constructor(canvas, overlay, {
     world = { y: 0, h: 1460 }, paper = [247, 242, 221], ink = [27, 27, 27], margin = 80,
@@ -73,13 +77,13 @@ export class Scene {
     const h = e.home;
     if (!h) return;
     gy = Math.min(this.world.y + this.world.h, Math.max(this.world.y, gy));
-    const f = this.perspectiveScale(gy) / this.perspectiveScale(h.ground[1]);
+    const f = e.wall ? 1 : this.perspectiveScale(gy) / this.perspectiveScale(h.ground[1]);
     e.scale = h.scale * f;
     e.x = gx + (h.x - h.ground[0]) * f;
     e.y = gy + (h.y - h.ground[1]) * f;
     e.ground = [gx, gy];
     e.moved = Math.hypot(gx - h.ground[0], gy - h.ground[1]) > 0.5;
-    e.depth = e.moved || e.placement?.manualDepth === undefined ? gy : h.depth;
+    e.depth = e.moved || e.placement?.manualDepth === undefined ? gy + (e.wall ? WALL_DEPTH : 0) : h.depth;
     this.entities.sort((a, b) => a.depth - b.depth);
     this.computeBounds(e);
     // While she's being dragged the scroll limits stay put; otherwise moving the outermost
@@ -182,15 +186,20 @@ export class Scene {
    * `paperInside: 'keep'` keeps the drawing's own paper colour wherever it's enclosed by her
    * lines (e.g. paper-coloured halftone tones in her body); only the paper around her, and in
    * the gaps between her limbs, changes.
+   *
+   * A drawing with `wall: true` hangs on the wall instead of standing on the floor: `at` is where
+   * its anchor hangs, at `baseScale` with no perspective (also when dragged), it's drawn behind
+   * everyone on the floor, and it has no backdrop.
    */
   async loadDrawing(def, { x = 0, y = 0, scale, at, rotate = 0, depth, backdrop = true } = {}) {
+    if (def.wall) backdrop = false;
     const img = await loadImage(def.src);
     const res = def.resolution ?? 1;
     const rotation = rotate * Math.PI / 180;
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
     const placement = { at, base: scale ?? def.baseScale ?? 1, perspective: 1, rotate, manualDepth: depth };
     if (at) {
-      placement.perspective = this.perspectiveScale(at[1]);
+      placement.perspective = def.wall ? 1 : this.perspectiveScale(at[1]);
       scale = placement.base * placement.perspective;
       const [ax, ay] = def.anchor ?? [0, 0];
       x = at[0] - (cos * ax - sin * ay) * scale;
@@ -204,7 +213,7 @@ export class Scene {
     const sheet = toCanvas(img, res);
     const paper = samplePaper(img);
     const sc = ([px, py]) => [px * res, py * res];
-    const posesOf = c => c.poses ?? [{ name: c.id, cutout: c.cutout, pins: c.pins, anchor: c.anchor }];
+    const posesOf = c => c.poses ?? [{ name: c.id, cutout: c.cutout, pins: c.pins, anchor: c.anchor, paper: c.paper }];
     const cutouts = def.characters.flatMap(c => posesOf(c).map(p => p.cutout.map(sc)));
     const added = [];
 
@@ -254,7 +263,7 @@ export class Scene {
       const ground = c.anchor ?? posesOf(c)[0].anchor ?? (def.characters.length === 1 ? def.anchor : null);
       const b = bounds(posesOf(c)[0].cutout.map(sc), 0);
       const [groundX, groundY] = ground ? place(...sc(ground)) : place(b.x + b.w / 2, b.y + b.h);
-      const d = depth !== undefined ? depth + i * 0.01 : groundY;
+      const d = depth !== undefined ? depth + i * 0.01 : groundY + (def.wall ? WALL_DEPTH : 0);
       charDepths.push(d);
       added.push(this.add(new Entity({
         ...c,
@@ -263,6 +272,7 @@ export class Scene {
         turnMax: (c.turnMax ?? Infinity) * res,
         x: ex, y: ey, scale: k, rotation,
         depth: d,
+        wall: !!def.wall,
         ground: [groundX, groundY],
         placement,
       })));
@@ -317,9 +327,11 @@ export class Scene {
     this.renderer.begin(this.paper, cam);
     for (const e of this.entities) {
       if (!this.isVisible(e, 0)) continue;
+      // a flickering entity dims and jitters as a whole (but rests while paused, e.g. ?still)
+      const [glow, nudge] = e.flicker && !this.paused ? e.flicker(e.clock, e.mood) : [1, 0];
       for (const { pose, alpha, squash, dx = 0 } of e.layers()) {
         this.renderer.draw(this.handles.get(pose), pose.mesh, {
-          x: e.x + dx, y: e.y, scale: e.scale * pose.scale, rotation: e.rotation, anchor: pose.anchor, squash, alpha,
+          x: e.x + dx + nudge, y: e.y, scale: e.scale * pose.scale, rotation: e.rotation, anchor: pose.anchor, squash, alpha: alpha * glow,
         });
       }
     }
@@ -371,6 +383,7 @@ function scalePins(pins, res, place) {
     ...p,
     at: place(p.at),
     radius: p.radius * res,
+    core: (p.core ?? 0) * res,
     move: res === 1 ? p.move : (c, m) => p.move(c, m).map(v => v * res),
   }));
 }

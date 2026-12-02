@@ -43,20 +43,23 @@ python3 tools/serve.py   # then open http://localhost:8000; restart it after edi
 - Loading a drawing twice gives independent copies: ids get `#2`, and clocks start at random phases.
 - Recolouring (`engine/cutout.js`): `ink` and `fill` (one colour or a list) name the drawing's flat colours, and paper is sampled from the corner. Every pixel is read as a blend of its two nearest palette colours. `adapt: { paper, ink }` swaps them for the scene's: characters get the scene's cream paper, and an adapted backdrop's paper turns transparent.
 - `paperInside: 'keep'` (used by Delphine) restores the drawing's own paper colour where it's enclosed by her lines, but not in **gaps between limbs**. A gap is walled in mostly by outline ink and has no background within reach. See `keepEnclosedPaper`.
+- `wall: true` on a drawing hangs it on the wall: `at` places its anchor with no perspective (also when dragged), it draws behind everyone on the floor (depth y − 1e6), and it has no backdrop.
 - `fillHoles` paints each character's cutout region with paper on the backdrop, so a moving character never reveals a static copy of herself.
 
 **Characters** (`engine/entity.js`)
 - An entity has one or more **poses**. Each pose is a texture on a warp mesh (`engine/warp.js`, about 12 px cells, Gaussian pin falloff) with its own pins and an `anchor`, the pivot that stays put through pose changes. `x, y` is where the active pose's anchor sits.
-- Each pin is `{ name, at, radius, move(clock, mood) -> [dx, dy] }`. Named `clocks` advance at mood-dependent tempos. `moods` are 0..1 and ease toward their slider targets.
+- Each pin is `{ name, at, radius, move(clock, mood) -> [dx, dy] }`, plus an optional `core`: a radius that moves rigidly (a pupil sliding as one piece), with the falloff starting at its edge. Keep the falloff `radius` above the largest offset, or the mesh folds. A character's `cell` (working px, default 12) sets the mesh fineness. Named `clocks` advance at mood-dependent tempos. `moods` are 0..1 and ease toward their slider targets.
 - Multi-pose characters hold a pose for `hold(mood)` seconds (or that pose's own `hold`), then change pose using a `transition`:
   - `'turn'`: a paper-cutout spin around the anchor, crossfading at the thinnest point.
   - `'flicker'`: soft opacity pulses (the `FLICKER` keyframes) with a small stepped jitter.
 - `limbs` names body points shared across poses. During a turn they reach toward their spot in the other pose: `turnReach` of the way, capped at `turnMax` source px. With `turnLead`, the reach starts that many seconds before the flip.
-- A pose with `paper: 'clear'` shows only its strokes.
+- A pose (or single-pose character) with `paper: 'clear'` shows only its strokes.
+- Timing helpers include `burst` (an envelope every so often) and `glances` (holds with quick darts).
+- `flicker(clock, mood) -> [alpha, dx]` dims and nudges the whole entity each frame (currently unused; off while paused).
 - `layers()` returns what to draw each frame. `toLocal` and `contains` do hit-testing against the pose outline, ignoring the warp. `think(self, scene, dt)` is an unused hook meant for interaction.
 - `engine/renderer.js` is WebGL1 with premultiplied alpha. Each draw takes the pose anchor, a horizontal squash and an alpha. `engine/motion.js` has the timing helpers (`breath`, `sigh`, `taps`, `keyframes`).
 
-**Drawing files** (`src/drawings/<name>.js`)
+**Drawing files** (`src/drawings/<name>.js`; symbol images live in `symbols/`, also gitignored)
 - One data file per drawing: `src`, `resolution`, `baseScale`, `anchor`, colours, `adapt`, optional backdrop pins, and `characters`. Each character has a human `name`, a working `title`, moods, clocks, and either a `cutout` and `pins` or `poses`.
 - **All coordinates, radii and motion amplitudes are in source-drawing pixels.** The engine converts them.
 
@@ -82,6 +85,7 @@ Placements are the user's; dragged positions in `positions.json` (if any) overri
 | Vera (Twisting), Nadia (Reaching) | `composition03` | Red-filled dancers. Their black scrolls are a transparent backdrop with a travelling wave. |
 | Juno (Legs up) | `lifeDraw05` | Top-down lying figure, right of the room. |
 | Delphine (Leopardskin) | `leopardskin` (file spelled `leaopardskin copy.png`) | Three poses (reclining, perching, kneeling), `turn`, with pose anchors at her **hips**, `turnLead: 1.2`, and `paperInside: 'keep'` (pink halftone kept, limb gaps cleared). `baseScale: 0.464` gives 0.41 at mid-frame. Her perching feet leave the frame below about `at` y 1030. |
+| Wall emblems: Glyph, Grille, Spur, Lattice, Obelisk, Knife, then a gallery past Delphine (Crab, Bull, Dill, Balaclava, Fish, Ghost crab, Helm, Eye rose, Palms, Lily) | every image in `symbols/`, defined in `drawings/symbols.js` | Built by `drawings/emblem.js`: ink only, `wall: true`, still unless animated. Crab and Ghost crab have `skitter` (leg bursts, raised claws, Skittishness slider); Balaclava, Helm, Eye rose and Ghost crab's eyestalks have `suspicious` (glances and squints, Suspicion slider); Eye rose has `hop` (hops from the drawn stance onto its other leaf foot and back, Bounciness slider) and `suspicious` on its eye. Size is `baseScale` per entry. Where each hangs is the `wall` map in `main.js`. New symbol: `tools/trace_symbol.py <image> --height N --name X` prints an entry to paste. |
 
 ## Adding a drawing
 
