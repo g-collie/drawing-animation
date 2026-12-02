@@ -104,7 +104,25 @@ export default [
   }),
   emblem({
     id: 'fish01', src: 'symbols/fish01 copy.jpg', name: 'Fish', // 1357 × 2413
-    resolution: 0.25, baseScale: 0.168, anchor: [675, 1200],
+    resolution: 0.25, cell: 8, baseScale: 0.168, anchor: [675, 1200],
+    // head at the top, body down, tail curling up to the right: the tail fin swishes across
+    // its own length while the whole fish glides side to side
+    swim: {
+      spine: [
+        { at: [500, 300], radius: 220, amp: 0 }, // the head holds still
+        { at: [440, 800], radius: 220, amp: 15 },
+        { at: [390, 1300], radius: 260, amp: 45 },
+        { at: [360, 1750], radius: 240, amp: 65 },
+        { at: [560, 2230], radius: 190, amp: 80 },
+        { at: [1050, 1880], radius: 300, amp: 120, across: [0.79, 0.61] },
+      ],
+      drift: { at: [675, 1200], core: 1500, amount: 200, period: 9, lean: 0 },
+      // every few seconds the tail fin swings side to side about its base, a few times
+      swish: {
+        pivot: [640, 2260], angle: 16, every: 5, len: 1.4, hz: 2.2,
+        pins: [{ at: [820, 2180], radius: 160 }, { at: [1000, 1950], radius: 200 }, { at: [1170, 1720], radius: 230 }],
+      },
+    },
     cutout: [[769, 2385], [682, 2386], [531, 2346], [307, 2174], [145, 1892], [59, 1561], [58, 993], [107, 690], [246, 201], [300, 93], [415, 19], [582, 14], [677, 74], [1297, 1828], [1279, 1940], [1161, 2119], [886, 2339]],
   }),
   emblem({

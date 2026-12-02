@@ -7,12 +7,14 @@ import { TAU, hash, burst, glances, ease, phase } from '../engine/motion.js';
 // Some emblems move (all in source px; see the two helpers below):
 //  - `skitter`: legs that scuttle in quick bursts every so often, claws raised (the crabs).
 //  - `suspicious`: eyes that hold a look, dart to another, and narrow (balaclava, helm).
+//  - `swim`: a wave runs down the body to a swishing tail, drifting side to side (the fish).
 //  - `hop`: hops from one foot to the other and back (the eye rose, on its two lowest leaves).
 // `cell` makes the warp mesh finer (working px) for small details like eyes.
 
 export function emblem({ id, src, name, resolution = 1, baseScale, anchor, cutout,
-  skitter, suspicious, hop, cell }) {
-  const moves = [skitter && skitterPins(skitter), suspicious && suspiciousPins(suspicious), hop && hopPins(hop)].filter(Boolean);
+  skitter, suspicious, hop, swim, cell }) {
+  const moves = [skitter && skitterPins(skitter), suspicious && suspiciousPins(suspicious), hop && hopPins(hop),
+    swim && swimPins(swim)].filter(Boolean);
   return {
     id,
     src,
@@ -144,5 +146,55 @@ function hopPins({ parts, every = 1.4, hopTime = 0.38 }) {
     })),
     moods: { bouncy: { label: 'Bounciness', value: 0.5 } },
     clocks: { hop: m => 0.5 + m.bouncy }, // hops come quicker
+  };
+}
+
+/**
+ * Swimming: a wave travels from head to tail, each point along the spine swaying `amp` px
+ * across the body (along `across`, default sideways), a beat of `period` s, each point `lag`
+ * radians behind the one before; so the tail swishes most. With `drift`, the whole fish also
+ * glides `amount` px side to side over `period` s, its head leading into each turn by `lean` px.
+ *   spine: [{ at: [x, y], radius, amp, across?: [x, y] }]  head first
+ *   drift: { at: [x, y], core, amount, period, lean }  `core` should cover the whole fish
+ * With `swish`, every `every` s the tail fin also swings side to side about `pivot` (its
+ * base), up to `angle` degrees each way, `hz` swings a second for `len` s:
+ *   swish: { pivot: [x, y], angle, every, len, hz, pins: [{ at: [x, y], radius }] }  along the fin
+ * Slider: Liveliness (quicker beat, bigger sway, swishes come sooner).
+ */
+function swimPins({ spine, period = 1.6, lag = 0.9, drift, swish }) {
+  const pins = spine.map((p, i) => {
+    const across = norm(p.across ?? [1, 0]);
+    return {
+      name: i ? `spine ${i + 1}` : 'head', at: p.at, radius: p.radius,
+      move: (c, m) => {
+        const v = p.amp * (0.6 + 0.8 * m.lively) * Math.sin(TAU * c.swim / period - i * lag);
+        const lead = i === 0 && drift ? (drift.lean ?? 0) * Math.cos(TAU * c.t / (drift.period ?? 9)) : 0;
+        return [across[0] * v + lead, across[1] * v];
+      },
+    };
+  });
+  if (swish) {
+    const { pivot, angle = 16, every = 5, len = 1.4, hz = 2.2 } = swish;
+    swish.pins.forEach((p, i) => pins.push({
+      name: `swish ${i + 1}`, at: p.at, radius: p.radius,
+      move: (c, m) => {
+        const [e] = burst(c.swim, every, len);
+        if (!e) return [0, 0];
+        // turn this point about the fin's base
+        const a = angle * Math.PI / 180 * (0.6 + 0.8 * m.lively) * e * Math.sin(TAU * hz * c.t);
+        const dx = p.at[0] - pivot[0], dy = p.at[1] - pivot[1];
+        const cos = Math.cos(a), sin = Math.sin(a);
+        return [pivot[0] + cos * dx - sin * dy - p.at[0], pivot[1] + sin * dx + cos * dy - p.at[1]];
+      },
+    }));
+  }
+  if (drift) pins.push({
+    name: 'glide', at: drift.at, core: drift.core, radius: drift.radius ?? 300,
+    move: c => [drift.amount * Math.sin(TAU * c.t / (drift.period ?? 9)), 0],
+  });
+  return {
+    pins,
+    moods: { lively: { label: 'Liveliness', value: 0.5 } },
+    clocks: { swim: m => 0.6 + 0.8 * m.lively }, // quicker beat
   };
 }
