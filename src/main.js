@@ -76,7 +76,10 @@ try {
     helm: [5720, 300], flower01: [5720, 860],
     palms01: [6120, 300], flower02: [6120, 860],
   };
-  for (const def of symbols) if (wall[def.id]) await scene.loadDrawing(def, { at: wall[def.id] });
+  // Each symbol's ink is a colour from the figures' drawings, picked at random on every load.
+  const inks = palette([lifeDraw02, lifeDraw05, composition01, composition03, leopardskin]);
+  const pick = () => inks[Math.floor(Math.random() * inks.length)];
+  for (const def of symbols) if (wall[def.id]) await scene.loadDrawing(def, { at: wall[def.id], ink: pick() });
 
   // Further along the strip: copies placed by ground point with floor perspective, so their
   // size follows from how far back they stand (y: smaller = further back). Each copy moves
@@ -93,3 +96,14 @@ try {
 }
 
 window.scene = scene; // handy for poking at moods and pins from the console
+
+/**
+ * The ink and fill colours the figures' drawings are made of, for the symbols to borrow. Leaves
+ * out black (the symbols' own ink) and anything too pale to read as ink on the cream paper.
+ */
+function palette(defs) {
+  const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const all = defs.flatMap(d => [d.ink, ...(!d.fill ? [] : Array.isArray(d.fill[0]) ? d.fill : [d.fill])]);
+  const seen = new Set();
+  return all.filter(c => c && Math.max(...c) > 40 && lum(c) < 200 && !seen.has(c.join()) && seen.add(c.join()));
+}

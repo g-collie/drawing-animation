@@ -192,11 +192,13 @@ export class Scene {
    * lines (e.g. paper-coloured halftone tones in her body); only the paper around her, and in
    * the gaps between her limbs, changes.
    *
+   * `ink: [r, g, b]` redraws the drawing's ink in that colour (this copy only).
+   *
    * A drawing with `wall: true` hangs on the wall instead of standing on the floor: `at` is where
    * its anchor hangs, at `baseScale` with no perspective (also when dragged), it's drawn behind
    * everyone on the floor, and it has no backdrop.
    */
-  async loadDrawing(def, { x = 0, y = 0, scale, at, rotate = 0, depth, backdrop = true } = {}) {
+  async loadDrawing(def, { x = 0, y = 0, scale, at, rotate = 0, depth, backdrop = true, ink: inkTo } = {}) {
     if (def.wall) backdrop = false;
     const img = await loadImage(def.src);
     const res = def.resolution ?? 1;
@@ -228,7 +230,7 @@ export class Scene {
     const fills = !def.fill ? [] : Array.isArray(def.fill[0]) ? def.fill : [def.fill];
     const colours = paperTo => [
       [paper, paperTo],
-      [ink, adapt.ink ? this.ink : ink],
+      [ink, inkTo ?? (adapt.ink ? this.ink : ink)],
       ...fills.map(f => [f, f]),
     ];
 
