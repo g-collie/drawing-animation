@@ -107,11 +107,12 @@ export function setupThoughts(scene) {
   });
 }
 
-/** Every visible character's cutout outline on screen (device px), with its bounding box. */
+/** Every visible figure's cutout outline on screen (device px), with its bounding box. Symbols on
+ * the wall don't count: thoughts may cover them. */
 function outlines(scene, cam) {
   const shapes = [];
   for (const e of scene.characters) {
-    if (!scene.isVisible(e, 0)) continue;
+    if (e.wall || !scene.isVisible(e, 0)) continue;
     for (const { pose, squash, alpha } of e.layers()) {
       if (!pose.outline || alpha < 0.05) continue;
       const poly = pose.outline.map(([x, y]) => {

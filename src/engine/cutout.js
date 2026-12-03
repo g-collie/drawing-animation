@@ -2,13 +2,15 @@
 // backdrop gets those regions filled with paper so a moving character never shows a
 // static copy of itself underneath.
 
+const images = new Map(); // src -> Promise<img>, so copies of a drawing share one download
 export function loadImage(src) {
-  return new Promise((resolve, reject) => {
+  if (!images.has(src)) images.set(src, new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`Could not load ${src} (serve the folder over http, not file://)`));
     img.src = encodeURI(src);
-  });
+  }));
+  return images.get(src);
 }
 
 /** Paper colour of a drawing, sampled near its top-left corner, as [r, g, b]. */

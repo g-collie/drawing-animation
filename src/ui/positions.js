@@ -22,6 +22,7 @@ export async function loadPositions(scene) {
     if (data) saveState.where = 'browser';
   } else saveState.where = 'file';
   for (const e of scene.characters) {
+    if (e.filler) continue; // symbols filling the wall are placed afresh on every load
     const p = data?.[e.id];
     if (Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) scene.moveCharacter(e, p[0], p[1]);
   }
@@ -33,7 +34,7 @@ export function savePositions(scene) {
   clearTimeout(pending);
   pending = setTimeout(async () => {
     const data = {};
-    for (const e of scene.characters) if (e.moved) data[e.id] = e.ground.map(v => Math.round(v));
+    for (const e of scene.characters) if (e.moved && !e.filler) data[e.id] = e.ground.map(v => Math.round(v));
     try {
       const r = await fetch('/positions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
