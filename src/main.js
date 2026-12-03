@@ -11,6 +11,8 @@ import lifeDraw02 from './drawings/lifeDraw02.js';
 import composition03 from './drawings/composition03.js';
 import composition01 from './drawings/composition01.js';
 import leopardskin from './drawings/leopardskin.js';
+import lifeDraw03 from './drawings/lifeDraw03.js';
+import lifeDraw04 from './drawings/lifeDraw04.js';
 import symbols from './drawings/symbols.js';
 
 const scene = new Scene(document.getElementById('stage'), document.getElementById('overlay'), {
@@ -56,6 +58,11 @@ try {
   // three poses sit vertically centred in the frame (y 303..1157, hips at y ~733), where her
   // standard size (baseScale in her drawing file) comes out at 0.41.
   await scene.loadDrawing(leopardskin, { at: [2400, 1050], backdrop: false });
+  // Past the symbol gallery: Odile (seen from behind, then turning to hug herself) with
+  // her Greek-key frames and friezes behind her to the left (a transparent backdrop), then
+  // Theo, who stands, then sits down on the floor, then gets up again (two poses).
+  await scene.loadDrawing(lifeDraw04, { at: [6950, 1080] });
+  await scene.loadDrawing(lifeDraw03, { at: [7600, 1100], backdrop: false });
 
   // Wall emblems (every symbol in drawings/symbols.js): ink-only, hung on the wall behind
   // everyone. Each `at` is where that symbol's middle hangs; its size
@@ -77,7 +84,7 @@ try {
     palms01: [6120, 300], flower02: [6120, 860],
   };
   // Each symbol's ink is a colour from the figures' drawings, picked at random on every load.
-  const inks = palette([lifeDraw02, lifeDraw05, composition01, composition03, leopardskin]);
+  const inks = palette([lifeDraw02, lifeDraw03, lifeDraw04, lifeDraw05, composition01, composition03, leopardskin]);
   const pick = () => inks[Math.floor(Math.random() * inks.length)];
   for (const def of symbols) if (wall[def.id]) await scene.loadDrawing(def, { at: wall[def.id], ink: pick() });
 

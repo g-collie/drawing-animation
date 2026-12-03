@@ -8,8 +8,8 @@
     804
   ],
   "composition03:twisting": [
-    1164,
-    727
+    1166,
+    767
   ],
   "glyph01a:emblem": [
     -511,
@@ -26,6 +26,10 @@
   "lifeDraw02:model": [
     -89,
     1221
+  ],
+  "lifeDraw04:embrace": [
+    6980,
+    1179
   ],
   "lifeDraw05:legsUp": [
     1721,
