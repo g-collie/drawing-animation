@@ -106,4 +106,4 @@ Placements are the user's; dragged positions in `positions.json` (if any) overri
 - **Large moves:** a mesh warp only bends a drawing a little. Bigger changes go through extra poses (turn or flicker), not motion.
 - **Backdrop gaps:** moving a character far from where she was drawn exposes the paper-filled hole in her original backdrop (relevant for Iris).
 - **Loading cost:** recolouring big drawings in JS on every load takes time; caching the processed textures would help as the cast grows.
-- `lying-around.html` (superseded prototype; one line of about 280 KB, don't Read it whole) and `getting-up.gif` (reference animation) are earlier artefacts.
+- `lying-around.html` (superseded prototype, local only and gitignored because it embeds a drawing; one line of about 280 KB, don't Read it whole) and `getting-up.gif` (reference animation) are earlier artefacts.

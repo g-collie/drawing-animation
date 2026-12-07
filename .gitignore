@@ -15,3 +15,6 @@
 *.mp4
 *.mov
 *.webm
+
+# Old prototype: embeds a drawing as base64
+lying-around.html
